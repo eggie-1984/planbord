@@ -49,12 +49,12 @@ const keuzes = (d, part) => S.log.filter(x => x.day === d && x.part === part).ma
 function dagboek() {
   const [j, m] = maand.split("-").map(Number), nu = PB.today(); let r = "";
   for (let d = span[1] < nu ? span[1] : nu; d >= span[0]; d = PB.addDays(d, -1)) {
-    const deel = PB.GEVOEL.map(p => {
+    const deel = [...PB.GEVOEL, { id: "dagboek", n: "Zijn verhaal" }].map(p => {
       const g = S.moods[d + "|" + p.id], o = S.notes[d + "|" + p.id];
-      return g || o ? `<div class="db"><div class="dbg">${g ? PBPic.mood(g) : ""}</div><div><b>${p.n}</b>${g ? ` <span>${PBPic.MOODS[g].n}</span>` : ""}${o ? `<p class="stift">${esc(o.note)}</p><small>${klok(o.set_at, d)}${door(o.set_by)}</small>` : ""}</div></div>` : "";
+      return g || o ? `<div class="db"><div class="dbg">${g ? PBPic.mood(g) : ""}</div><div><b>${p.n}</b>${g ? ` <span>${PBPic.MOODS[g].n}</span><br><small>${PB.wanneer(S.moodAt[d + "|" + p.id])}</small>` : ""}${o ? `<p class="stift">${esc(o.note)}</p><small>${PB.wanneer(o.set_at)}${door(o.set_by)}</small>` : ""}</div></div>` : "";
     }).join("");
     if (!deel) continue;
-    const k = PB.itemsOn(S, d).filter(i => i.tick && PB.isDone(S, i, d)).map(i => esc(PB.label(S, i)));
+    const k = PB.itemsOn(S, d).filter(i => i.tick && PB.isDone(S, i, d)).map(i => esc(PB.label(S, i)) + (tijd(i, d) ? ` (${tijd(i, d)})` : ""));
     r += `<article class="vlak dagboek"><h3>${PB.dayName(d)} ${PB.nice(d)}${S.titles[d] ? ` <span class="stift">${esc(S.titles[d])}</span>` : ""}</h3>${deel}${k.length ? `<p class="uit">Gedaan: ${k.join(", ")}</p>` : ""}</article>`;
   }
   const naam = new Date(j, m - 1, 1).toLocaleDateString("nl-NL", { month: "long", year: "numeric" });
@@ -69,7 +69,7 @@ function terugblik() {
   }
   return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Afgevinkt om</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
 }
-const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["aquarium", "Als alles in de aquarium-app klaar is (ook te zien in de aquarium-app)", 2], ["aqrest", "Herinnering als hij de magneet verzet en het aquarium nog niet klaar is", 2], ["vraag", "Vraag bij de gezichtjes. {dagdeel} wordt vanochtend, vanmiddag of vanavond", 1], ["vraagdag", "Vraag over de hele dag", 1], ["herinner", "Titel van de herinnering aan het einde van de dag", 1], ["belknop", "Vraag op het bord om meldingen aan te zetten", 1], ["belgeluid", "Vraag op het bord om het meldingsgeluid te downloaden (Android)", 1], ["noteer", "Knop om iets bij het gevoel te schrijven", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
+const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["aquarium", "Als alles in de aquarium-app klaar is (ook te zien in de aquarium-app)", 2], ["aqrest", "Herinnering als hij de magneet verzet en het aquarium nog niet klaar is", 2], ["vraag", "Vraag bij de gezichtjes. {dagdeel} wordt vanochtend, vanmiddag of vanavond", 1], ["vraagdag", "Vraag over de hele dag", 1], ["herinner", "Titel van de herinnering aan het einde van de dag", 1], ["belknop", "Vraag op het bord om meldingen aan te zetten", 1], ["belgeluid", "Vraag op het bord om het meldingsgeluid te downloaden (Android)", 1], ["verhaal", "Vraag in zijn dagboek", 1], ["meelezen", "Regel boven zijn dagboek over wie er meeleest", 1], ["noteer", "Knop om iets bij het gevoel te schrijven", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
 function instellingen() {
   const s = S.settings;
   return `<div class="kopregel"><h2>Instellingen</h2></div><form id="setf"><div class="vlak"><div class="velden"><div><label for="i-n">Naam op het bord</label><input id="i-n" name="kid_name" maxlength="30" required value="${esc(s.kid_name)}"></div>${PB.PARTS.map(p => `<div><label for="i-${p.id}">${p.n} begint om</label><input id="i-${p.id}" name="${p.id}" type="time" required value="${PB.hm(s[p.id])}"></div>`).join("")}</div></div>

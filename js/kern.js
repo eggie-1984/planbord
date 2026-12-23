@@ -27,6 +27,8 @@
     vraag: "Hoe voel je je {dagdeel}?",
     vraagdag: "Hoe was je hele dag?",
     noteer: "Iets erbij schrijven",
+    verhaal: "Wat wil je kwijt over deze dag?",
+    meelezen: "Wie jou helpt, kan dit ook lezen.",
     herinner: "Hoi {naam}! Er staat nog iets op je planbord.",      // zelfde standaardtekst als in pb_send_reminder
     belknop: "Zal ik je helpen onthouden wat je nog moet doen?",
     belgeluid: "Wil je mijn stem als meldingsgeluid?",
@@ -34,6 +36,8 @@
     gaat: "Oké. Dank je wel dat je het laat weten.",
     boos: "Dat is vervelend. Dat mag. Wil je er met iemand over praten?"
   };
+  // "23 december, 14:39"
+  const wanneer = at => at ? new Date(at).toLocaleDateString("nl-NL", { day: "numeric", month: "long" }) + ", " + new Date(at).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }) : "";
   const text = (S, k) => ((S.settings.texts || {})[k] || TEXTS[k]).replaceAll("{naam}", S.settings.kid_name || "kanjer");
   const compliment = S => { const r = text(S, "klaar").split("\n").filter(x => x.trim()); return r[Math.floor(Math.random() * r.length)]; };
 
@@ -93,7 +97,7 @@
         sb.from("pb_pictos").select("*").order("sort").order("name"),
         sb.from("pb_items").select("*").or(`day.is.null,and(day.gte.${from},day.lte.${to})`),
         sb.from("pb_done").select("item_id,day,done_at,done_by").gte("day", from).lte("day", to),
-        sb.from("pb_moods").select("day,part,mood").gte("day", from).lte("day", to),
+        sb.from("pb_moods").select("day,part,mood,set_at").gte("day", from).lte("day", to),
         sb.from("pb_days").select("*").gte("day", from).lte("day", to),
         kijkt ? sb.rpc("pb_aq_done", { p_from: from, p_to: to }) : sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name,prev_due,prev_override").gte("done_on", from).lte("done_on", to),
         sb.from("pb_mood_log").select("day,part,mood,set_at,set_by").gte("day", from).lte("day", to).order("set_at"),   // alleen beheer krijgt hier iets terug
@@ -140,7 +144,7 @@
       if (c && i.aq_task.startsWith("zelf:")) roep[i.id + "|" + d] = 1;
       else if (c) { klaar(i.id + "|" + d, c.done_at, c.done_by_name); auto[i.id + "|" + d] = 1; }
     }
-    return { settings, pictos, items, done: set, info, auto, roep, log, notes: Object.fromEntries(notes.map(n => [n.day + "|" + n.part, n])), aqDag: today(), aqOpen: aqMoet(today(), aq, taken).filter(t => !aq.some(c => c.task_id === t.id && c.done_on === today())).map(t => ({ id: t.id, title: t.title })), moods: Object.fromEntries(moods.map(m => [m.day + "|" + (m.part || "dag"), m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+    return { settings, pictos, items, done: set, info, auto, roep, log, notes: Object.fromEntries(notes.map(n => [n.day + "|" + n.part, n])), aqDag: today(), aqOpen: aqMoet(today(), aq, taken).filter(t => !aq.some(c => c.task_id === t.id && c.done_on === today())).map(t => ({ id: t.id, title: t.title })), moods: Object.fromEntries(moods.map(m => [m.day + "|" + (m.part || "dag"), m.mood])), moodAt: Object.fromEntries(moods.map(m => [m.day + "|" + (m.part || "dag"), m.set_at])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 
   // ---------- Gegevens: voorbeeld ----------
@@ -165,7 +169,7 @@
       load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || [], [], c.notes || []); },
       note: async (day, part, note) => { D.notes = (D.notes || []).filter(x => x.day !== day || x.part !== part); if (note) D.notes.push({ day, part, note, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
       toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
-      mood: async (day, mood, part) => { D.moods = D.moods.filter(x => x.day !== day || (x.part || "dag") !== part); if (mood) D.moods.push({ day, part, mood }); (D.log ||= []).push({ day, part, mood, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
+      mood: async (day, mood, part) => { D.moods = D.moods.filter(x => x.day !== day || (x.part || "dag") !== part); if (mood) D.moods.push({ day, part, mood, set_at: new Date().toISOString() }); (D.log ||= []).push({ day, part, mood, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
       async move(item, day, to, part, at, mode) {      // vereenvoudigd: het echte werk doet pb_move in de database
         const i = D.items.find(x => x.id === item), los = { ...i, id: id(), part, at };
         if (i.day) Object.assign(i, { day: to, from_day: to, part, at });
@@ -226,5 +230,5 @@
   }
   if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
 
-  window.PB = { today, addDays, dow, monday, week, DAYS, cap, dayName, nice, hm, esc, PARTS, GEVOEL, TEXTS, text, compliment, occurs, itemsOn, isDone, picto, label, nowPart, DEMO, db: DEMO ? demo : live, gate, toast, meldStand, meldAan };
+  window.PB = { today, addDays, dow, monday, week, DAYS, cap, dayName, nice, hm, esc, PARTS, GEVOEL, TEXTS, text, wanneer, compliment, occurs, itemsOn, isDone, picto, label, nowPart, DEMO, db: DEMO ? demo : live, gate, toast, meldStand, meldAan };
 })();

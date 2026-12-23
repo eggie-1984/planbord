@@ -21,12 +21,13 @@ function geluidKnop() {
 }
 
 // ---------- Laden en bewaren ----------
+let boekDagen = 28;                 // zo ver terug laat het dagboek zien
 let stand = 0, gemist = false;      // stand telt elke eigen verplaatsing, gemist = er kwam iets binnen terwijl we bezig waren
 const inhalen = () => { if (gemist && !busy && !g) load(); };
 async function load() {
   if (busy || g) { gemist = true; return; }
   gemist = false;
-  const w = PB.week(day), t = PB.today(), from = w[0] < t ? w[0] : t, to = w[6] > t ? w[6] : t;
+  const w = PB.week(day), t = PB.today(), terug = view === "boek" ? PB.addDays(t, 1 - boekDagen) : t, from = w[0] < terug ? w[0] : terug, to = w[6] > t ? w[6] : t;
   await stuur();
   const begin = stand;
   try {
@@ -46,7 +47,7 @@ async function load() {
     const z = b.getBoundingClientRect(); b.animate([{ transform: `translate(${v[1].left - z.left}px,${v[1].top - z.top}px)` }, { transform: "none" }], { duration: 450, easing: "ease-in-out" });
   }
 }
-const pas = q => { if (q.note !== undefined) { const k = q.day + "|" + q.part; S.notes ||= {}; if (q.note) S.notes[k] = { note: q.note }; else delete S.notes[k]; } else if (q.mood !== undefined) { const k = q.day + "|" + (q.part || "dag"); if (q.mood) S.moods[k] = q.mood; else delete S.moods[k]; } else S.done[q.on ? "add" : "delete"](q.item + "|" + q.day); };
+const pas = q => { if (q.note !== undefined) { const k = q.day + "|" + q.part; S.notes ||= {}; if (q.note) S.notes[k] = { note: q.note, set_at: new Date().toISOString() }; else delete S.notes[k]; } else if (q.mood !== undefined) { const k = q.day + "|" + (q.part || "dag"); (S.moodAt ||= {})[k] = new Date().toISOString(); if (q.mood) S.moods[k] = q.mood; else delete S.moods[k]; } else S.done[q.on ? "add" : "delete"](q.item + "|" + q.day); };
 // Zonder internet blijft de magneet gewoon hangen; het bewaren gebeurt zodra het weer kan.
 let bezig = null;
 const stuur = () => bezig = bezig || (async () => {
@@ -90,8 +91,28 @@ function gevoel(d, p, i) {
   const vraag = heel ? (d === t ? PB.text(S, "vraagdag") : `Hoe was je hele ${PB.DAYS[PB.dow(d)]}?`) : d === t ? PB.text(S, "vraag").replaceAll("{dagdeel}", "van" + p.id) : `Hoe voelde je je op ${PB.DAYS[PB.dow(d)]}${p.id}?`;
   return `<div class="gevoel${straks ? " straks" : ""}${heel ? " heel" : ""}" data-gevoel="${p.id}"><h2>${PB.esc(vraag)}</h2><div class="${m ? "gekozen" : ""}">${Object.entries(PBPic.MOODS).map(([k, v]) => `<button data-mood="${k}" aria-pressed="${m === k}"${straks ? ' aria-disabled="true"' : ""}>${PBPic.mood(k)}${v.n}</button>`).join("")}</div>${m ? `<p>${PB.esc(PB.text(S, m))}</p>` : ""}${straks ? "" : `<button class="noteer" data-noteer>${n ? `<span class="stift">${PB.esc(n)}</span>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>${PB.esc(PB.text(S, "noteer"))}`}</button>`}</div>`;
 }
+// Zijn dagboek: per dag zijn gevoel met wat hij erbij schreef, en ruimte voor een eigen verhaal
+function boek() {
+  const t = PB.today(); let h = "";
+  for (let i = 0; i < boekDagen; i++) {
+    const d = PB.addDays(t, -i), vn = S.notes?.[d + "|dagboek"], verhaal = vn?.note, mag = i <= 7;
+    const regels = PB.GEVOEL.map(p => {
+      const m = S.moods[d + "|" + p.id], o = S.notes?.[d + "|" + p.id], n = o?.note;
+      return m || n ? `<li><span class="smoel">${m ? PBPic.mood(m) : ""}</span><div><b>${p.n}${m ? ": " + PBPic.MOODS[m].n : ""}</b>${m ? `<small>${PB.wanneer(S.moodAt?.[d + "|" + p.id])}</small>` : ""}${n ? `<p class="stift">${PB.esc(n)}</p><small>${PB.wanneer(o.set_at)}</small>` : ""}</div></li>` : "";
+    }).join("");
+    if (i > 1 && !regels && !verhaal) continue;      // vandaag en gisteren staan er altijd, zodat hij iets kan schrijven
+    h += `<article class="blad"><h2>${i ? (i === 1 ? "Gisteren, " : "") : "Vandaag, "}${PB.DAYS[PB.dow(d)]} ${PB.nice(d)}</h2>${regels ? `<ul>${regels}</ul>` : ""}${verhaal ? `<p class="stift verhaal">${PB.esc(verhaal)}</p><small>${PB.wanneer(vn.set_at)}</small>` : ""}${mag ? `<button class="btn${verhaal || i ? " licht" : ""}" data-verhaal="${d}">${verhaal ? "Verder schrijven" : "Schrijven"}</button>` : ""}</article>`;
+  }
+  return `<div class="boek"><p class="meelezen">${PB.esc(PB.text(S, "meelezen"))}</p>${h}<button class="btn licht" data-eerder>Verder terug</button></div>`;
+}
 function render() {
   if (!S) return;
+  $("#kBoek").setAttribute("aria-pressed", view === "boek");
+  if (view === "boek") {
+    $("#kDag").textContent = "Vandaag"; $("#kDag").setAttribute("aria-pressed", false); $("#kWeek").setAttribute("aria-pressed", false);
+    document.body.dataset.deel = PB.nowPart(S);
+    $("#kast").className = "kast dag"; $("#kast").innerHTML = boek(); zeg(); lucht(PB.nowPart(S)); return;
+  }
   const t = PB.today(), deel = PB.nowPart(S), dagen = view === "week" ? PB.week(day) : [day];
   document.body.dataset.deel = deel;
   $("#kDag").textContent = day === t || view === "week" ? "Vandaag" : PB.dayName(day);
@@ -187,17 +208,18 @@ async function schuif(b) {
 }
 // Opmerking bij het gevoel: in een eigen venster, zodat verversen niets wist terwijl hij typt
 function schrijf(d, part, vraag) {
-  const oud = S.notes?.[d + "|" + part]?.note || "", el = document.createElement("dialog"); el.className = "herinner"; el.setAttribute("aria-labelledby", "nTekst");
-  el.innerHTML = `<h2 id="nTekst">${PB.esc(vraag)}</h2><textarea maxlength="500" rows="5" aria-labelledby="nTekst">${PB.esc(oud)}</textarea><button class="btn" type="button" value="ok">Bewaren</button><button class="btn licht" type="button" value="">Annuleren</button>`;
+  const lang = part === "dagboek", kladNaam = "klad-" + d, oud = S.notes?.[d + "|" + part]?.note || "", begin = (lang && store.get(kladNaam)) || oud, el = document.createElement("dialog"); el.className = "herinner"; el.setAttribute("aria-labelledby", "nTekst");
+  el.innerHTML = `<h2 id="nTekst">${PB.esc(vraag)}</h2><textarea maxlength="${lang ? 5000 : 500}" rows="${lang ? 10 : 5}" aria-labelledby="nTekst">${PB.esc(begin)}</textarea><button class="btn" type="button" value="ok">Bewaren</button><button class="btn licht" type="button" value="">Annuleren</button>`;
   const vak = el.querySelector("textarea");
+  if (lang) vak.oninput = () => store.set(kladNaam, vak.value);      // sluit de app onder het typen, dan is zijn verhaal niet weg
   const klaar = ok => {
-    const nieuw = vak.value.trim(); el.close(); el.remove();
+    const nieuw = vak.value.trim(); el.close(); el.remove(); if (lang) localStorage.removeItem("pb-" + kladNaam);
     if (ok && nieuw !== oud) { bewaar({ day: d, part, note: nieuw }); toon(...KLIK); render(); PB.toast(nieuw ? "Opgeschreven." : "Weggehaald."); }
-    $(`[data-gevoel="${part}"] [data-noteer]`)?.focus({ preventScroll: true });
+    $(lang ? `[data-verhaal="${d}"]` : `[data-gevoel="${part}"] [data-noteer]`)?.focus({ preventScroll: true });
   };
   el.onclick = e => { const k = e.target.closest("button"); if (k) klaar(k.value === "ok"); };
   el.oncancel = e => { e.preventDefault(); klaar(false); };
-  document.body.append(el); el.showModal(); vak.focus(); vak.setSelectionRange(oud.length, oud.length);
+  document.body.append(el); el.showModal(); vak.focus(); vak.setSelectionRange(begin.length, begin.length);
 }
 let g = null, sleepte = false;
 const kast = $("#kast");
@@ -220,6 +242,8 @@ addEventListener("pointerup", e => laatLos(e)); addEventListener("pointercancel"
 kast.addEventListener("click", e => {
   const b = e.target.closest("button.mag"), o = e.target.closest("[data-open]"), m = e.target.closest("[data-mood]"), n = e.target.closest("[data-noteer]");
   if (n) schrijf(day, n.closest("[data-gevoel]").dataset.gevoel, n.closest("[data-gevoel]").querySelector("h2").textContent);
+  const vh = e.target.closest("[data-verhaal]"); if (vh) schrijf(vh.dataset.verhaal, "dagboek", PB.text(S, "verhaal"));
+  if (e.target.closest("[data-eerder]")) { boekDagen += 28; load(); }
   if (b) { if (sleepte) sleepte = false; else schuif(b); }
   if (o) { day = o.dataset.open; view = "dag"; render(); scrollTo({ top: 0 }); }
   if (m) {
@@ -239,6 +263,7 @@ const wijsAan = id => {
 $("#nu").onclick = e => { const b = e.target.closest("[data-ga]"); if (b) wijsAan(b.dataset.ga); };
 $("#kDag").onclick = () => { day = PB.today(); view = "dag"; render(); };
 $("#kWeek").onclick = () => { view = "week"; render(); };
+$("#kBoek").onclick = () => { day = PB.today(); view = "boek"; render(); scrollTo({ top: 0 }); load(); };
 $("#geluid").onclick = () => { geluid = !geluid; store.set("geluid", geluid); geluidKnop(); toon(...KLIK); };
 $("#lees").onclick = () => {
   if (!S || !window.speechSynthesis) return PB.toast("Voorlezen werkt niet op dit apparaat.");
