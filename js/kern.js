@@ -29,6 +29,7 @@
     noteer: "Iets erbij schrijven",
     herinner: "Hoi {naam}! Er staat nog iets op je planbord.",      // zelfde standaardtekst als in pb_send_reminder
     belknop: "Zal ik je helpen onthouden wat je nog moet doen?",
+    belgeluid: "Wil je mijn stem als meldingsgeluid?",
     blij: "Fijn dat het goed gaat!",
     gaat: "Oké. Dank je wel dat je het laat weten.",
     boos: "Dat is vervelend. Dat mag. Wil je er met iemand over praten?"

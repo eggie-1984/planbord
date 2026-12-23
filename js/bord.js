@@ -269,15 +269,21 @@ navigator.serviceWorker?.addEventListener("message", e => {
 async function bel() {
   try {
     if (!S?.settings.remind_on || store.get("belNiet", "") > PB.today()) return;
-    if (await PB.meldStand() !== "uit") return;
-    $("#bel span").textContent = PB.text(S, "belknop"); $("#bel").hidden = false;
+    const stand = await PB.meldStand();
+    // Meldingen aan: op Android kan de robotstem als meldingsgeluid gekozen worden. Aanbieden tot er op Klaar is getikt
+    const stem = stand === "aan" && /android/i.test(navigator.userAgent) && !store.get("belGeluid", false);
+    if (stand !== "uit" && !stem) return;
+    $("#bel span").textContent = PB.text(S, stem ? "belgeluid" : "belknop");
+    document.querySelectorAll("#bel .btn").forEach(x => { x.hidden = stem === ["ja", "nee"].includes(x.dataset.bel); });
+    $("#bel").hidden = false;
   } catch (e) {}
 }
 $("#bel").onclick = async e => {
   const b = e.target.closest("[data-bel]"); if (!b) return;
   if (b.dataset.bel === "nee") { store.set("belNiet", PB.addDays(PB.today(), 7)); $("#bel").hidden = true; return; }
+  if (b.dataset.bel === "klaar") { store.set("belGeluid", true); $("#bel").hidden = true; return; }
   b.disabled = true;
-  try { const ok = await PB.meldAan(); $("#bel").hidden = true; PB.toast(ok ? "Goed zo! Ik help je onthouden." : "Oké, dan stuur ik geen meldingen."); }
+  try { const ok = await PB.meldAan(); $("#bel").hidden = true; if (ok) bel(); PB.toast(ok ? "Goed zo! Ik help je onthouden." : "Oké, dan stuur ik geen meldingen."); }
   catch (x) { PB.toast("Dat lukte niet. Probeer het straks nog eens."); }
   b.disabled = false;
 };
