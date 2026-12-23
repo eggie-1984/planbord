@@ -51,9 +51,11 @@ create table if not exists pb_done (
   primary key (item_id, day)
 );
 create table if not exists pb_moods (
-  day date primary key,
+  day date not null,
+  part text not null check (part in ('ochtend','middag','avond','dag')),
   mood text not null check (mood in ('blij','gaat','boos')),
-  set_at timestamptz not null default now()
+  set_at timestamptz not null default now(),
+  primary key (day, part)
 );
 create table if not exists pb_days (
   day date primary key,
@@ -87,6 +89,7 @@ end $$;
 create table if not exists pb_mood_log (
   id bigint generated always as identity primary key,
   day date not null,
+  part text not null check (part in ('ochtend','middag','avond','dag')),
   mood text check (mood in ('blij','gaat','boos')),
   set_at timestamptz not null default now(),
   set_by text
@@ -98,17 +101,17 @@ create policy "beheer leest" on pb_mood_log for select to authenticated using (a
 revoke all on pb_mood_log from anon, authenticated;
 grant select on pb_mood_log to authenticated;
 
--- Stemming van de dag (null = weghalen)
-create or replace function pb_mood(p_day date, p_mood text) returns void
+-- Gevoel per dagdeel of van de hele dag (null = weghalen)
+create or replace function pb_mood(p_day date, p_mood text, p_part text default 'dag') returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not pb_may() then raise exception 'Dit bord is niet van jou'; end if;
   if p_day > aq_today() or p_day < aq_today() - 7 then raise exception 'Dat kan alleen voor deze week'; end if;
-  if p_mood is null then delete from pb_moods where day = p_day;
-  else insert into pb_moods (day, mood) values (p_day, p_mood)
-       on conflict (day) do update set mood = excluded.mood, set_at = now();
+  if p_mood is null then delete from pb_moods where day = p_day and part = p_part;
+  else insert into pb_moods (day, part, mood) values (p_day, p_part, p_mood)
+       on conflict (day, part) do update set mood = excluded.mood, set_at = now();
   end if;
-  insert into pb_mood_log (day, mood, set_by) values (p_day, p_mood, aq_my_name());
+  insert into pb_mood_log (day, part, mood, set_by) values (p_day, p_part, p_mood, aq_my_name());
 end $$;
 
 do $$ declare t text; begin
@@ -124,8 +127,8 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
-revoke execute on function pb_may(), pb_toggle(uuid,date,boolean), pb_mood(date,text) from public, anon;
-grant execute on function pb_may(), pb_toggle(uuid,date,boolean), pb_mood(date,text) to authenticated;
+revoke execute on function pb_may(), pb_toggle(uuid,date,boolean), pb_mood(date,text,text) from public, anon;
+grant execute on function pb_may(), pb_toggle(uuid,date,boolean), pb_mood(date,text,text) to authenticated;
 
 -- ---------- Startset ----------
 insert into pb_settings (id) values (1) on conflict do nothing;
