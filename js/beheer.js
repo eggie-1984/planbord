@@ -31,18 +31,22 @@ function magneten() {
   return `<div class="kopregel"><h2>Magneten</h2><button class="btn" data-do="magneet">Nieuwe magneet</button></div><p class="uit">Tik op een magneet om de naam, het plaatje of de animatie te veranderen. Je kunt ook een foto gebruiken, bijvoorbeeld van iemand die op bezoek komt.</p><div class="raster">${S.pictos.filter(p => p.active).map(p => `<button class="kaart" data-picto="${p.id}">${pic(p)}${esc(p.name)}<small>Animatie: ${esc((PBScene.SC[p.scene] || PBScene.SC.duim).n)}</small></button>`).join("")}</div>`;
 }
 // Hoe laat afgevinkt: "14:05", met de datum erbij als het op een andere dag was
-function tijd(i, d) {
-  const x = S.info[i.id + "|" + d]; if (!x) return "";
-  const t = new Date(x.at), dag = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+const tijd = (i, d) => klok((S.info[i.id + "|" + d] || {}).at, d);
+function klok(at, d) {
+  if (!at) return "";
+  const t = new Date(at), dag = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
   return (dag === d ? "" : PB.nice(dag) + " ") + t.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
 }
-const wie = (i, d) => { const x = S.info[i.id + "|" + d]; return x && x.by && x.by !== S.settings.kid_name ? ` <span class="door">door ${esc(x.by)}</span>` : ""; };
+const door = by => by && by !== S.settings.kid_name ? ` <span class="door">door ${esc(by)}</span>` : "";
+const wie = (i, d) => door((S.info[i.id + "|" + d] || {}).by);
+// Elke keuze van het gevoel op die dag, met de tijd
+const gevoel = d => S.log.filter(x => x.day === d).map(x => `<div class="af"><b>${klok(x.set_at, d)}</b> <span>${x.mood ? PBPic.MOODS[x.mood].n : "Weggehaald"}${door(x.set_by)}</span></div>`).join("");
 function terugblik() {
   let r = "";
   for (let d = PB.today(); d >= span[0]; d = PB.addDays(d, -1)) {
     const l = PB.itemsOn(S, d).filter(i => i.tick), k = l.filter(i => PB.isDone(S, i, d)), o = l.filter(i => !PB.isDone(S, i, d));
-    if (!l.length && !S.moods[d]) continue;
-    r += `<tr><td><b>${PB.dayName(d)}</b><br>${PB.nice(d)}</td><td>${S.moods[d] ? PBPic.mood(S.moods[d]) + PBPic.MOODS[S.moods[d]].n : "Niet gekozen"}</td><td>${k.length} van ${l.length}</td><td>${k.sort((a, b) => ((S.info[a.id + "|" + d] || {}).at || "").localeCompare((S.info[b.id + "|" + d] || {}).at || "")).map(i => `<div class="af"><b>${tijd(i, d) || "?"}</b> <span>${esc(PB.label(S, i))}${wie(i, d)}</span></div>`).join("") || (d === PB.today() ? "Nog niets" : "Niets")}</td><td>${o.map(i => esc(PB.label(S, i))).join(", ") || "Alles klaar"}</td></tr>`;
+    if (!l.length && !S.moods[d] && !S.log.some(x => x.day === d)) continue;
+    r += `<tr><td><b>${PB.dayName(d)}</b><br>${PB.nice(d)}</td><td>${S.moods[d] ? PBPic.mood(S.moods[d]) + PBPic.MOODS[S.moods[d]].n : "Niet gekozen"}${gevoel(d)}</td><td>${k.length} van ${l.length}</td><td>${k.sort((a, b) => ((S.info[a.id + "|" + d] || {}).at || "").localeCompare((S.info[b.id + "|" + d] || {}).at || "")).map(i => `<div class="af"><b>${tijd(i, d) || "?"}</b> <span>${esc(PB.label(S, i))}${wie(i, d)}</span></div>`).join("") || (d === PB.today() ? "Nog niets" : "Niets")}</td><td>${o.map(i => esc(PB.label(S, i))).join(", ") || "Alles klaar"}</td></tr>`;
   }
   return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Afgevinkt om</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
 }

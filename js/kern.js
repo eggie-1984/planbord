@@ -62,16 +62,17 @@
     login: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
     logout: () => sb.auth.signOut(),
     async load(from, to) {
-      const [st, pi, it, dn, mo, da, aq] = (await Promise.all([
+      const [st, pi, it, dn, mo, da, aq, ml] = (await Promise.all([
         sb.from("pb_settings").select("*").eq("id", 1).single(),
         sb.from("pb_pictos").select("*").order("sort").order("name"),
         sb.from("pb_items").select("*").or(`day.is.null,and(day.gte.${from},day.lte.${to})`),
         sb.from("pb_done").select("item_id,day,done_at,done_by").gte("day", from).lte("day", to),
         sb.from("pb_moods").select("day,mood").gte("day", from).lte("day", to),
         sb.from("pb_days").select("*").gte("day", from).lte("day", to),
-        sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name").gte("done_on", from).lte("done_on", to)
+        sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name").gte("done_on", from).lte("done_on", to),
+        sb.from("pb_mood_log").select("day,mood,set_at,set_by").gte("day", from).lte("day", to).order("set_at")   // alleen beheer krijgt hier iets terug
       ])).map(ok);
-      return pack(st, pi, it, dn, mo, da, aq);
+      return pack(st, pi, it, dn, mo, da, aq, ml);
     },
     toggle: async (item, day, on) => ok(await sb.rpc("pb_toggle", { p_item: item, p_day: day, p_done: on })),
     mood: async (day, mood) => ok(await sb.rpc("pb_mood", { p_day: day, p_mood: mood })),
@@ -81,13 +82,13 @@
     },
     del: async (table, match) => ok(await sb.from("pb_" + table).delete().match(match))
   };
-  function pack(settings, pictos, items, done, moods, days, aq) {
+  function pack(settings, pictos, items, done, moods, days, aq, log) {
     const set = new Set(), info = {};   // info: wanneer en door wie afgevinkt (bij twee keer telt de eerste)
     const klaar = (k, at, by) => { set.add(k); if (at && (!info[k] || at < info[k].at)) info[k] = { at, by }; };
     for (const d of done) klaar(d.item_id + "|" + d.day, d.done_at, d.done_by);
     // "zie:" = alleen meekijken: klaar in het aquarium is ook klaar op het bord, maar niet andersom
     for (const i of items) if (i.aq_task) for (const c of aq) if (c.task_id === i.aq_task.replace("zie:", "")) klaar(i.id + "|" + c.done_on, c.done_at, c.done_by_name);
-    return { settings, pictos, items, done: set, info, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+    return { settings, pictos, items, done: set, info, log, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 
   // ---------- Gegevens: voorbeeld ----------
@@ -108,9 +109,9 @@
     const hit = (r, m) => Object.entries(m).every(([k, v]) => r[k] === v);
     return {
       me: async () => ({ name: "Voorbeeld", beheer: true, mag: true }), login: async () => {}, logout: async () => { localStorage.removeItem(K); },
-      load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, []); },
+      load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || []); },
       toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
-      mood: async (day, mood) => { D.moods = D.moods.filter(x => x.day !== day); if (mood) D.moods.push({ day, mood }); put(); },
+      mood: async (day, mood) => { D.moods = D.moods.filter(x => x.day !== day); if (mood) D.moods.push({ day, mood }); (D.log ||= []).push({ day, mood, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
       async save(t, row, match) {
         if (t === "settings") Object.assign(D.settings, row);
         else if (match) D[t].filter(r => hit(r, match)).forEach(r => Object.assign(r, row));
