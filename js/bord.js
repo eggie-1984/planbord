@@ -1,0 +1,197 @@
+// Het bord: magneten van ✗ naar ✓ schuiven (slepen of tikken), stemming kiezen, vandaag of hele week.
+{
+const $ = s => document.querySelector(s);
+const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem("pb-" + k)) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("pb-" + k, JSON.stringify(v)); } catch (e) {} } };
+let S = null, day = PB.today(), seenToday = day, view = matchMedia("(min-width:900px)").matches ? "week" : "dag", busy = false, wachtrij = PB.DEMO ? [] : store.get("wachtrij", []);
+const X = '<svg viewBox="0 0 24 24" stroke="#c93f33" role="img" aria-label="Nog doen"><path d="M6 6l12 12M18 6L6 18"/></svg>', V = '<svg viewBox="0 0 24 24" stroke="#1f5fae" role="img" aria-label="Klaar"><path d="M4 13l5 6L20 4"/></svg>';
+
+// ---------- Geluid (zacht, en uit te zetten) ----------
+let ac, geluid = store.get("geluid", true);
+function toon(...n) {
+  if (!geluid) return;
+  try {
+    ac = ac || new AudioContext(); ac.resume();
+    n.forEach(([f, t, d]) => { const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime + t; o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.12, s + .01); g.gain.exponentialRampToValueAtTime(.001, s + d); o.connect(g).connect(ac.destination); o.start(s); o.stop(s + d); });
+  } catch (e) {}
+}
+const KLIK = [[190, 0, .07], [880, .015, .05]], TING = [[523, 0, .25], [659, .12, .25], [784, .24, .4]];
+function geluidKnop() {
+  const b = $("#geluid"); b.setAttribute("aria-label", geluid ? "Geluid uitzetten" : "Geluid aanzetten");
+  b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/>${geluid ? '<path d="M16 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/>' : '<path d="M17 9.5l5 5M22 9.5l-5 5"/>'}</svg>`;
+}
+
+// ---------- Laden en bewaren ----------
+async function load() {
+  if (busy) return;
+  const w = PB.week(day), t = PB.today(), from = w[0] < t ? w[0] : t, to = w[6] > t ? w[6] : t;
+  await stuur();
+  try {
+    const n = await PB.db.load(from, to);
+    if (busy) return;                                   // ondertussen iets versleept: straks opnieuw
+    S = n; store.set("cache", { ...S, done: [...S.done] });
+  } catch (e) {
+    if (!S) { const c = store.get("cache"); if (c) S = { ...c, done: new Set(c.done) }; }
+    if (!S) { $("#hoi").textContent = "Er is nu geen internet. Probeer het zo nog eens."; return; }
+  }
+  for (const q of wachtrij) pas(q);
+  render();
+}
+const pas = q => { if (q.mood !== undefined) { if (q.mood) S.moods[q.day] = q.mood; else delete S.moods[q.day]; } else S.done[q.on ? "add" : "delete"](q.item + "|" + q.day); };
+// Zonder internet blijft de magneet gewoon hangen; het bewaren gebeurt zodra het weer kan.
+let bezig = null;
+const stuur = () => bezig = bezig || (async () => {
+  while (wachtrij.length) {
+    const q = wachtrij[0];
+    try { q.mood !== undefined ? await PB.db.mood(q.day, q.mood) : await PB.db.toggle(q.item, q.day, q.on); }
+    catch (e) { if (e.code !== "P0001") break; PB.toast(e.message); }   // P0001 = onze eigen regel zei nee; al het andere proberen we later opnieuw
+    wachtrij.shift(); store.set("wachtrij", wachtrij);
+  }
+})().finally(() => { bezig = null; });
+function bewaar(q) { wachtrij.push(q); pas(q); if (!PB.DEMO) store.set("wachtrij", wachtrij); return stuur(); }
+
+// ---------- Tekenen ----------
+function magneet(it, d) {
+  const p = PB.picto(S, it), klaar = PB.isDone(S, it, d), n = PB.label(S, it);
+  if (!it.tick) return `<div class="info">${p ? `<span class="schijf">${PBPic.inner(p)}</span>` : ""}<span>${p ? `<b>${PB.esc(p.name)}</b>` : ""}${it.note ? `<span class="stift">${PB.esc(it.note)}</span>` : ""}${it.at ? `<small> ${PB.hm(it.at)}</small>` : ""}</span></div>`;
+  const wijs = !klaar && d === PB.today() && it === volgende()[0];
+  return `<div class="rij${klaar ? " klaar" : ""}"><span class="plek"></span><button class="mag${wijs ? " nudge" : ""}" data-id="${it.id}" data-day="${d}" aria-pressed="${klaar}" aria-label="${PB.esc(n)}${it.note && p ? ", " + PB.esc(it.note) : ""}: ${klaar ? "klaar" : "nog doen"}"><span class="schijf">${p ? PBPic.inner(p) : `<span class="stift">${PB.esc(it.note.slice(0, 1))}</span>`}</span><em>${PB.esc(n)}</em>${it.note && p ? `<span class="stift" style="font-size:18px">${PB.esc(it.note)}</span>` : ""}${it.at ? `<small>${PB.hm(it.at)}</small>` : ""}</button></div>`;
+}
+function volgende() {
+  const t = PB.today(), nu = PB.PARTS.findIndex(p => p.id === PB.nowPart(S));
+  const open = PB.itemsOn(S, t).filter(i => i.tick && !PB.isDone(S, i, t));
+  const idx = i => PB.PARTS.findIndex(p => p.id === i.part);
+  return [...open.filter(i => idx(i) === nu), ...open.filter(i => idx(i) > nu), ...open.filter(i => idx(i) < nu)];
+}
+function kop(d) {
+  const t = d === PB.today(), m = S.moods[d];
+  return `<div class="kop${t ? " vandaag" : ""}" data-kop="${d}">${S.titles[d] ? `<div class="stift">${PB.esc(S.titles[d])}</div>` : ""}<div>${view === "week" ? `<button class="naam" data-open="${d}">${PB.dayName(d)}</button>` : `<h2 class="naam">${PB.dayName(d)}</h2>`}<div class="datum">${t && view === "dag" ? "Vandaag, " : ""}${PB.nice(d)}</div></div>${view === "week" && m ? `<div class="minimood" title="${PBPic.MOODS[m].n}">${PBPic.mood(m)}</div>` : ""}<div class="kv">${X}${V}</div></div>`;
+}
+function render() {
+  if (!S) return;
+  const t = PB.today(), deel = PB.nowPart(S), dagen = view === "week" ? PB.week(day) : [day];
+  document.body.dataset.deel = deel;
+  $("#kDag").textContent = day === t || view === "week" ? "Vandaag" : PB.dayName(day);
+  $("#kDag").setAttribute("aria-pressed", view === "dag"); $("#kWeek").setAttribute("aria-pressed", view === "week");
+  const old = $(".wit"), sx = old && old.dataset.v === view ? old.scrollLeft : null;
+  let h = `<div class="zij"></div>${dagen.map(kop).join("")}`;
+  PB.PARTS.forEach((p, i) => {
+    h += `${i ? '<div class="bloem"></div>' : ""}<div class="zij${p.id === deel && dagen.includes(t) ? " nu-deel" : ""}"><span>${p.n}</span></div>` + dagen.map((d, j) => {
+      const l = PB.itemsOn(S, d, p.id);
+      return `<div class="cel${j ? "" : " eerst"}${d === t && p.id === deel ? " nu-vak" : ""}">${l.map(it => magneet(it, d)).join("") || (view === "dag" ? '<div class="leeg">Vrij</div>' : "")}</div>`;
+    }).join("");
+  });
+  if (view === "dag" && day <= t && day >= PB.addDays(t, -7)) {
+    const m = S.moods[day];
+    h += `<div class="gevoel"><h2>${PB.esc(day === t ? PB.text(S, "vraag") : "Hoe voelde je je op " + PB.DAYS[PB.dow(day)] + "?")}</h2><div class="${m ? "gekozen" : ""}">${Object.entries(PBPic.MOODS).map(([k, v]) => `<button data-mood="${k}" aria-pressed="${m === k}">${PBPic.mood(k)}${v.n}</button>`).join("")}</div>${m ? `<p>${PB.esc(PB.text(S, m))}</p>` : ""}</div>`;
+  }
+  $("#kast").className = "kast " + view;
+  $("#kast").innerHTML = `<div class="bord"><i class="hoek"></i><i class="hoek"></i><i class="hoek"></i><i class="hoek"></i><div class="wit" data-v="${view}">${h}</div></div>`;
+  const wit = $(".wit");
+  if (sx !== null) wit.scrollLeft = sx;
+  else if (view === "week") { const k = $(`[data-kop="${day}"]`); if (k) wit.scrollLeft = k.offsetLeft - wit.offsetLeft - 32; }
+  zeg(); lucht(deel);
+}
+function zeg() {
+  const t = PB.today(), v = volgende(), alles = PB.itemsOn(S, t).filter(i => i.tick);
+  $("#hoi").textContent = `Hoi ${S.settings.kid_name}! Het is ${PB.DAYS[PB.dow(t)]}${PB.nowPart(S)}.`;
+  const idx = id => PB.PARTS.findIndex(p => p.id === id), nu = idx(PB.nowPart(S));
+  const stuk = (it, i) => { const p = PB.picto(S, it), k = idx(it.part); return `<button data-ga="${it.id}">${k < nu ? "Nog open:" : k > nu || i ? "Straks:" : "Nu:"} ${p ? PBPic.inner(p) : ""}<b>${PB.esc(PB.label(S, it))}</b></button>`; };
+  $("#nu").innerHTML = v.length ? v.slice(0, 2).map(stuk).join("") : `<span>${alles.length ? PB.esc(PB.text(S, "alles")) : "Vandaag hoef je niks af te vinken."}</span>`;
+}
+function lucht(deel) {
+  const el = $("#lucht"); if (el.dataset.d === deel) return; el.dataset.d = deel;
+  el.innerHTML = deel === "avond"
+    ? `<path d="M905 34a38 38 0 1 0 40 50 34 34 0 0 1-40-50z" fill="#ffe9a8"/>` + [[80, 40], [190, 90], [300, 30], [420, 70], [530, 28], [640, 96], [700, 40], [780, 80], [980, 130], [850, 130]].map(([x, y], i) => `<circle class="ster" style="animation-delay:-${i * .5}s" cx="${x}" cy="${y}" r="${2 + i % 3}" fill="#fff"/>`).join("")
+    : `<circle cx="${deel === "ochtend" ? 900 : 930}" cy="${deel === "ochtend" ? 160 : 60}" r="44" fill="#ffd34d"/><path d="M640 70q0-24 28-24 10-26 40-16 34-2 28 40z" fill="#fff" opacity=".85"/>`;
+}
+$("#bowl").innerHTML = `<svg viewBox="0 0 200 180"><ellipse cx="100" cy="172" rx="62" ry="7" fill="#1b2a38" opacity=".25"/><path d="M48 34C4 62 4 138 56 170h88c52-32 52-108 8-136z" fill="#dff3fa" opacity=".75"/><path d="M27 66C6 104 20 148 56 170h88c36-22 50-66 29-104-30 9-44-8-73 0s-44 8-73 0z" fill="#48b2d6"/><path d="M34 148q66-14 132 0-8 13-22 22H56q-14-9-22-22z" fill="#f0cf94"/><path d="M150 152q-10-26 3-54 9 26-3 54zM140 154q-10-16-3-34 8 18 3 34z" fill="#3b9d63"/><g transform="translate(94 106)"><g class="zwem"><g transform="scale(.42)">${PBScene.fish()}</g></g></g><g fill="#fff" opacity=".7"><circle class="bel" cx="138" cy="122" r="3.5"/><circle class="bel" style="animation-delay:-1.7s" cx="130" cy="126" r="2.5"/></g><ellipse cx="100" cy="34" rx="53" ry="8" fill="none" stroke="#fff" stroke-width="5"/><path d="M36 74q-10 26 0 50" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".8"/></svg>`;
+function kunstje() { const b = $("#bowl"); b.classList.remove("blij"); void b.offsetWidth; b.classList.add("blij"); setTimeout(() => b.classList.remove("blij"), 1150); }
+$("#bowl").onclick = () => { kunstje(); toon([600, 0, .1], [900, .1, .12]); };
+
+// ---------- Magneten verschuiven ----------
+const rust = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+async function schuif(b) {
+  if (busy) return;
+  const it = S.items.find(i => i.id === b.dataset.id), d = b.dataset.day, t = PB.today();
+  if (d > t || d < PB.addDays(t, -7)) {
+    b.style.transform = ""; b.classList.add("schud"); setTimeout(() => b.classList.remove("schud"), 450);
+    PB.toast(d > t ? `Dat is pas op ${PB.DAYS[PB.dow(d)]}. Dan kun je hem verschuiven.` : "Deze dag is al voorbij."); return;
+  }
+  busy = true;
+  const on = !PB.isDone(S, it, d), rij = b.closest(".rij"), a = b.getBoundingClientRect();
+  b.style.transform = ""; b.classList.remove("nudge"); rij.classList.toggle("klaar", on); b.setAttribute("aria-pressed", on);
+  const z = b.getBoundingClientRect(), dx = a.left - z.left, dy = a.top - z.top;
+  b.classList.add("vast");
+  if (!rust()) await b.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: `translate(${dx * .4}px,${dy * .4 - 16}px)`, offset: .55 }, { transform: "none" }], { duration: Math.abs(dx) > 30 ? 380 : 160, easing: "ease-in-out" }).finished.catch(() => {});
+  b.classList.remove("vast"); toon(...KLIK); navigator.vibrate?.(20);
+  const klaarmet = bewaar({ item: it.id, day: d, on });
+  if (on) {
+    const p = PB.picto(S, it), open = PB.itemsOn(S, d).some(i => i.tick && !PB.isDone(S, i, d));
+    setTimeout(() => toon(...TING), 2900);
+    await PBScene.play(p ? p.scene : "duim", { title: PB.compliment(S), sub: PB.label(S, it) + " is klaar." });
+    if (!open && d === t) await PBScene.play("feest", { title: "Alles klaar!", sub: PB.text(S, "alles") });
+    kunstje();
+  } else PB.toast("Magneet teruggezet.");
+  await klaarmet; busy = false; render();
+  $(`.mag[data-id="${it.id}"][data-day="${d}"]`)?.focus({ preventScroll: true });
+}
+let g = null, sleepte = false;
+const kast = $("#kast");
+kast.addEventListener("pointerdown", e => { const b = e.target.closest("button.mag"); if (b && !busy && e.button === 0) { g = { b, x: e.clientX, y: e.clientY, id: e.pointerId, los: false }; sleepte = false; } });
+addEventListener("pointermove", e => {
+  if (!g || e.pointerId !== g.id) return;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (!g.los) { if (Math.hypot(dx, dy) < 8) return; g.los = sleepte = busy = true; g.b.setPointerCapture(g.id); g.b.classList.add("vast"); g.b.classList.remove("nudge"); g.b.closest(".rij").classList.add("sleep"); }
+  g.b.style.transform = `translate(${dx}px,${dy}px)`;
+});
+function laatLos(e, stop) {
+  if (!g || e.pointerId !== g.id) return;
+  const { b, los } = g; g = null; if (!los) return;
+  busy = false; b.classList.remove("vast"); const rij = b.closest(".rij"), r = rij.getBoundingClientRect(), m = b.getBoundingClientRect(), rechts = m.left + m.width / 2 > r.left + r.width / 2;
+  rij.classList.remove("sleep");
+  if (!stop && rechts !== rij.classList.contains("klaar")) schuif(b);
+  else { const van = b.style.transform; b.style.transform = ""; if (!rust()) b.animate([{ transform: van }, { transform: "none" }], { duration: 220, easing: "ease-out" }); }
+}
+addEventListener("pointerup", e => laatLos(e)); addEventListener("pointercancel", e => laatLos(e, true));
+kast.addEventListener("click", e => {
+  const b = e.target.closest("button.mag"), o = e.target.closest("[data-open]"), m = e.target.closest("[data-mood]");
+  if (b) { if (sleepte) sleepte = false; else schuif(b); }
+  if (o) { day = o.dataset.open; view = "dag"; render(); scrollTo({ top: 0 }); }
+  if (m) {
+    const nieuw = S.moods[day] === m.dataset.mood ? null : m.dataset.mood;
+    bewaar({ day, mood: nieuw }); toon(...KLIK); render();
+    const el = $(`[data-mood="${m.dataset.mood}"]`); el.focus({ preventScroll: true }); if (nieuw) el.classList.add("sprong");
+  }
+});
+// Tik op "Nu" in de tekstwolk: ga naar die magneet
+$("#nu").onclick = e => {
+  const b = e.target.closest("[data-ga]"); if (!b) return;
+  day = PB.today(); if (view !== "dag") { view = "dag"; render(); }
+  const m = $(`.mag[data-id="${b.dataset.ga}"]`); if (!m) return;
+  m.scrollIntoView({ block: "center", behavior: rust() ? "auto" : "smooth" }); m.focus({ preventScroll: true });
+};
+$("#kDag").onclick = () => { day = PB.today(); view = "dag"; render(); };
+$("#kWeek").onclick = () => { view = "week"; render(); };
+$("#geluid").onclick = () => { geluid = !geluid; store.set("geluid", geluid); geluidKnop(); toon(...KLIK); };
+$("#lees").onclick = () => {
+  if (!S || !window.speechSynthesis) return PB.toast("Voorlezen werkt niet op dit apparaat.");
+  const u = new SpeechSynthesisUtterance($("#hoi").textContent + " " + [...$("#nu").children].map(x => x.textContent).join(". ")); u.lang = "nl-NL"; u.rate = .92;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+};
+
+// ---------- Starten ----------
+async function start() {
+  const me = await PB.gate(false, start);
+  $("#app").hidden = !me; if (!me) { $("#hoi").textContent = "Hoi! Log even in."; return; }
+  $("#naarBeheer").hidden = !me.beheer; if (PB.DEMO) $("#naarBeheer").href = "beheer.html?demo";
+  await load();
+}
+geluidKnop(); lucht("middag"); start();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load(); });
+addEventListener("online", () => S && load());
+setInterval(() => {
+  if (document.hidden || !S || busy || g) return;
+  if (PB.today() !== seenToday) { if (day === seenToday) day = PB.today(); seenToday = PB.today(); }     // middernacht: door naar de nieuwe dag
+  load();
+}, 30000);
+}

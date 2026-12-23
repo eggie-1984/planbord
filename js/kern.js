@@ -1,0 +1,146 @@
+// Gedeelde basis voor het bord en het beheer: datums, planning en gegevens.
+// Met ?demo achter het adres draait alles op voorbeeldgegevens in deze browser, zonder inloggen.
+(function () {
+  const z = n => String(n).padStart(2, "0");
+  const key = d => d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate());
+  const at = k => new Date(k + "T12:00");
+  const today = () => key(new Date());
+  const addDays = (k, n) => { const d = at(k); d.setDate(d.getDate() + n); return key(d); };
+  const dow = k => at(k).getDay();
+  const monday = k => addDays(k, -((dow(k) + 6) % 7));
+  const week = k => { const m = monday(k); return [0, 1, 2, 3, 4, 5, 6].map(i => addDays(m, i)); };
+  const DAYS = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const dayName = k => cap(DAYS[dow(k)]);
+  const nice = k => at(k).toLocaleDateString("nl-NL", { day: "numeric", month: "long" });
+  const hm = t => t ? String(t).slice(0, 5) : "";
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const PARTS = [{ id: "ochtend", n: "Ochtend" }, { id: "middag", n: "Middag" }, { id: "avond", n: "Avond" }];
+
+  const TEXTS = {
+    klaar: "Goed gedaan, {naam}!\nTop, {naam}!\nLekker bezig, {naam}!\nDat heb je mooi gedaan, {naam}!",
+    alles: "Alles van vandaag is klaar. Wat goed, {naam}!",
+    vraag: "Hoe voel je je vandaag?",
+    blij: "Fijn dat het goed gaat!",
+    gaat: "Oké. Dank je wel dat je het laat weten.",
+    boos: "Dat is vervelend. Dat mag. Wil je er met iemand over praten?"
+  };
+  const text = (S, k) => ((S.settings.texts || {})[k] || TEXTS[k]).replaceAll("{naam}", S.settings.kid_name || "kanjer");
+  const compliment = S => { const r = text(S, "klaar").split("\n").filter(x => x.trim()); return r[Math.floor(Math.random() * r.length)]; };
+
+  // ---------- Planning ----------
+  function occurs(it, day) {
+    if ((it.skip || []).includes(day)) return false;
+    if (it.day) return it.day === day;
+    return (it.days || []).includes(dow(day)) && day >= it.from_day && (!it.until_day || day <= it.until_day);
+  }
+  const itemsOn = (S, day, part) => S.items.filter(i => occurs(i, day) && (!part || i.part === part))
+    .sort((a, b) => PARTS.findIndex(p => p.id === a.part) - PARTS.findIndex(p => p.id === b.part)
+      || (hm(a.at) || "99").localeCompare(hm(b.at) || "99") || a.sort - b.sort || String(a.created_at).localeCompare(String(b.created_at)));
+  const isDone = (S, it, day) => S.done.has(it.id + "|" + day);
+  const picto = (S, it) => S.pictos.find(p => p.id === it.picto_id) || null;
+  const label = (S, it) => { const p = picto(S, it); return p ? p.name : it.note; };
+  function nowPart(S, d = new Date()) {
+    const t = z(d.getHours()) + ":" + z(d.getMinutes()), s = S.settings;
+    return t >= hm(s.avond || "17:30") || t < hm(s.ochtend || "06:00") ? "avond" : t >= hm(s.middag || "12:00") ? "middag" : "ochtend";
+  }
+
+  // ---------- Gegevens: Supabase ----------
+  const DEMO = new URLSearchParams(location.search).has("demo");
+  const cfg = window.PB_CONFIG || {};
+  const sb = DEMO || !window.supabase ? null : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY);
+  const ok = r => { if (r.error) throw r.error; return r.data; };
+
+  const live = {
+    async me() {
+      const { data } = await sb.auth.getSession();
+      if (!data.session) return null;
+      const me = ok(await sb.rpc("aq_me"))[0];
+      if (!me) return { mag: false, name: "" };
+      return { name: me.name, beheer: me.role === "beheer", mag: ok(await sb.rpc("pb_may")) };
+    },
+    login: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
+    logout: () => sb.auth.signOut(),
+    async load(from, to) {
+      const [st, pi, it, dn, mo, da, aq] = (await Promise.all([
+        sb.from("pb_settings").select("*").eq("id", 1).single(),
+        sb.from("pb_pictos").select("*").order("sort").order("name"),
+        sb.from("pb_items").select("*").or(`day.is.null,and(day.gte.${from},day.lte.${to})`),
+        sb.from("pb_done").select("item_id,day").gte("day", from).lte("day", to),
+        sb.from("pb_moods").select("day,mood").gte("day", from).lte("day", to),
+        sb.from("pb_days").select("*").gte("day", from).lte("day", to),
+        sb.from("aq_completions").select("task_id,done_on").gte("done_on", from).lte("done_on", to)
+      ])).map(ok);
+      return pack(st, pi, it, dn, mo, da, aq);
+    },
+    toggle: async (item, day, on) => ok(await sb.rpc("pb_toggle", { p_item: item, p_day: day, p_done: on })),
+    mood: async (day, mood) => ok(await sb.rpc("pb_mood", { p_day: day, p_mood: mood })),
+    async save(table, row, match) {
+      const t = sb.from("pb_" + table);
+      return ok(await (match ? t.update(row).match(match).select() : t.upsert(row).select()));
+    },
+    del: async (table, match) => ok(await sb.from("pb_" + table).delete().match(match))
+  };
+  function pack(settings, pictos, items, done, moods, days, aq) {
+    const set = new Set(done.map(d => d.item_id + "|" + d.day));
+    for (const i of items) if (i.aq_task) for (const c of aq) if (c.task_id === i.aq_task) set.add(i.id + "|" + c.done_on);
+    return { settings, pictos, items, done: set, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+  }
+
+  // ---------- Gegevens: voorbeeld ----------
+  const demo = (() => {
+    const K = "pb-demo-1", id = () => "d" + Math.random().toString(36).slice(2, 10);
+    const names = [["Vissen voeren", "vissen"], ["Douchen", "douchen"], ["Huiswerk", "huiswerk"], ["Tas inpakken", "tas"], ["Scouting", "scouting"], ["School", "school"], ["Tanden poetsen", "tanden"], ["Aankleden", "aankleden"], ["Eten", "eten"], ["Slapen", "slapen"], ["Opruimen", "opruimen"], ["Buiten spelen", "buiten"], ["Gamen", "gamen", "duim"], ["Bezoek", "bezoek", "samen"], ["Op pad", "auto", "duim"], ["Feest", "feest"]];
+    function fresh() {
+      const m = monday(today()), all = [0, 1, 2, 3, 4, 5, 6];
+      const it = (p, part, o) => ({ id: id(), picto_id: p, note: null, part, at: null, day: null, days: null, from_day: addDays(m, -14), until_day: null, skip: [], tick: true, aq_task: null, sort: 0, created_at: new Date().toISOString(), ...o });
+      const items = [it("aankleden", "ochtend", { days: all }), it("tanden", "ochtend", { days: all, sort: 1 }), it("vissen", "middag", { days: all }), it("huiswerk", "middag", { days: [2, 4], at: "15:30" }),
+        it("scouting", "avond", { days: [2], at: "19:00" }), it("douchen", "avond", { days: [1, 3, 4, 6] }), it("bezoek", "middag", { day: addDays(m, 2), tick: false, note: "Oma komt" }), it(null, "middag", { day: addDays(m, 4), tick: false, note: "taart bakken" }), it("tas", "avond", { days: [1, 4] })];
+      const done = []; for (const i of items) for (const d of week(m)) if (i.tick && d < today() && occurs(i, d)) done.push({ item_id: i.id, day: d });
+      return { settings: { kid_name: "kanjer", ochtend: "06:00", middag: "12:00", avond: "17:30", texts: {} }, pictos: names.map(([name, art, scene], i) => ({ id: art, name, art, emoji: null, image: null, scene: scene || art, sort: i, active: true })), items, done, moods: [], days: [{ day: addDays(m, 5), title: "Feestdag" }] };
+    }
+    let D; try { D = JSON.parse(localStorage.getItem(K)); } catch (e) {}
+    D = D || fresh();
+    const put = () => localStorage.setItem(K, JSON.stringify(D));
+    const hit = (r, m) => Object.entries(m).every(([k, v]) => r[k] === v);
+    return {
+      me: async () => ({ name: "Voorbeeld", beheer: true, mag: true }), login: async () => {}, logout: async () => { localStorage.removeItem(K); },
+      load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, []); },
+      toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day }); put(); },
+      mood: async (day, mood) => { D.moods = D.moods.filter(x => x.day !== day); if (mood) D.moods.push({ day, mood }); put(); },
+      async save(t, row, match) {
+        if (t === "settings") Object.assign(D.settings, row);
+        else if (match) D[t].filter(r => hit(r, match)).forEach(r => Object.assign(r, row));
+        else for (const r of [row].flat()) { const k = t === "days" ? "day" : "id", o = r[k] && D[t].find(x => x[k] === r[k]); o ? Object.assign(o, r) : D[t].push({ id: id(), active: true, skip: [], sort: 99, from_day: today(), created_at: new Date().toISOString(), ...r }); }
+        put();
+      },
+      del: async (t, m) => { D[t] = D[t].filter(r => !hit(r, m)); put(); }
+    };
+  })();
+
+  // ---------- Inloggen (zelfde scherm op beide pagina's) ----------
+  // Geeft de gebruiker terug, of null als het inlogscherm getoond wordt.
+  async function gate(needAdmin, start) {
+    const box = document.querySelector("#login"), err = m => box.querySelector(".err").textContent = m || "";
+    const show = m => { box.hidden = false; err(m); return null; };
+    box.onsubmit = async e => {
+      e.preventDefault(); err(""); const b = box.querySelector("button"); b.disabled = true;
+      try { await PB.db.login(box.mail.value.trim().toLowerCase(), box.pw.value); box.pw.value = ""; box.hidden = true; start(); }
+      catch (x) { err(x.status === 400 ? "Dat klopt niet. Kijk je e-mail en wachtwoord nog eens na." : "Geen verbinding. Probeer het zo nog eens."); }
+      b.disabled = false;
+    };
+    if (!DEMO && !sb) return show("De app kan nu niet laden. Heb je internet?");
+    let me; try { me = await PB.db.me(); } catch (e) { return { offline: true }; }
+    if (!me) return show();
+    if (!me.mag || (needAdmin && !me.beheer)) return show(needAdmin ? "Dit account is geen beheerder." : "Dit bord hoort bij een ander account.");
+    box.hidden = true; return me;
+  }
+
+  function toast(m) {
+    let t = document.querySelector(".toast"); if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.append(t); }
+    t.textContent = m; t.classList.add("on"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 3200);
+  }
+  if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  window.PB = { today, addDays, dow, monday, week, DAYS, cap, dayName, nice, hm, esc, PARTS, TEXTS, text, compliment, occurs, itemsOn, isDone, picto, label, nowPart, DEMO, db: DEMO ? demo : live, gate, toast };
+})();

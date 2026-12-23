@@ -1,0 +1,168 @@
+// Beheer: week plannen, magneten maken, terugkijken en instellingen.
+{
+const $ = s => document.querySelector(s), esc = PB.esc, dlg = $("#dlg"), frm = $("#frm");
+let S = null, day = PB.today(), tab = "week", span = [];
+const WD = [1, 2, 3, 4, 5, 6, 0], kort = d => PB.DAYS[d].slice(0, 2);
+
+async function load() {
+  const w = PB.week(day), back = PB.addDays(PB.today(), -27);
+  span = tab === "terugblik" ? [back, PB.today()] : [w[0], w[6]];
+  try { S = await PB.db.load(...span); render(); } catch (e) { PB.toast("Laden lukte niet. " + (e.message || "")); }
+}
+// Bewaren, sluiten en verversen. Bij een fout blijft het venster open.
+async function doe(f, klaar = "Bewaard.") {
+  try { await f(); if (dlg.open) dlg.close(); PB.toast(klaar); await load(); } catch (e) { PB.toast("Dat lukte niet: " + (e.message || "geen verbinding")); }
+}
+// Eerste tik vraagt "Zeker weten?", tweede tik voert uit
+function zeker(b) { if (b.dataset.z) return true; const t = b.textContent; b.dataset.z = 1; b.textContent = "Zeker weten?"; setTimeout(() => { delete b.dataset.z; b.textContent = t; }, 3500); return false; }
+
+// ---------- Schermen ----------
+function render() {
+  document.querySelectorAll("nav a").forEach(a => a.hash === "#" + tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  $("#main").innerHTML = { week, magneten, terugblik, instellingen }[tab]();
+}
+const pic = p => p ? PBPic.inner(p) : "";
+function week() {
+  const w = PB.week(day);
+  return `<div class="kopregel"><h2>${PB.nice(w[0])} t/m ${PB.nice(w[6])}</h2><button class="btn licht pijl" data-do="vorige" aria-label="Vorige week">‹</button><button class="btn licht" data-do="nu">Deze week</button><button class="btn licht pijl" data-do="volgende" aria-label="Volgende week">›</button><button class="btn licht" data-do="kopie">Losse dingen van vorige week overnemen</button></div>
+  <div class="dagen">${w.map(d => `<section class="dagvak${d === PB.today() ? " nu" : ""}"><div class="dagkop"><b>${PB.dayName(d)}</b><span class="datum">${PB.nice(d)}</span>${S.moods[d] ? PBPic.mood(S.moods[d]) : ""}<br><button data-titel="${d}" class="${S.titles[d] ? "stift" : ""}">${S.titles[d] ? esc(S.titles[d]) : "Naam geven"}</button></div><div class="delen">${PB.PARTS.map(p => `<div class="deel"><span>${p.n}</span>${PB.itemsOn(S, d, p.id).map(i => { const q = PB.picto(S, i); return `<button class="chip" data-item="${i.id}" data-d="${d}">${pic(q)}<span class="t">${q ? esc(q.name) : `<span class="stift">${esc(i.note)}</span>`}<small>${[q && i.note ? esc(i.note) : "", PB.hm(i.at), i.days ? (i.days.length === 7 ? "elke dag" : "elke week") : ""].filter(Boolean).join(", ")}</small></span>${PB.isDone(S, i, d) ? '<span class="ok" title="Klaar">✓</span>' : ""}</button>`; }).join("")}<button class="plus" data-nieuw="${p.id}" data-d="${d}" aria-label="Toevoegen op ${PB.DAYS[PB.dow(d)]}${p.id}">+ Toevoegen</button></div>`).join("")}</div></section>`).join("")}</div>`;
+}
+function magneten() {
+  return `<div class="kopregel"><h2>Magneten</h2><button class="btn" data-do="magneet">Nieuwe magneet</button></div><p class="uit">Tik op een magneet om de naam, het plaatje of de animatie te veranderen. Je kunt ook een foto gebruiken, bijvoorbeeld van iemand die op bezoek komt.</p><div class="raster">${S.pictos.filter(p => p.active).map(p => `<button class="kaart" data-picto="${p.id}">${pic(p)}${esc(p.name)}<small>Animatie: ${esc((PBScene.SC[p.scene] || PBScene.SC.duim).n)}</small></button>`).join("")}</div>`;
+}
+function terugblik() {
+  let r = "";
+  for (let d = PB.today(); d >= span[0]; d = PB.addDays(d, -1)) {
+    const l = PB.itemsOn(S, d).filter(i => i.tick), k = l.filter(i => PB.isDone(S, i, d)), o = l.filter(i => !PB.isDone(S, i, d));
+    if (!l.length && !S.moods[d]) continue;
+    r += `<tr><td><b>${PB.dayName(d)}</b><br>${PB.nice(d)}</td><td>${S.moods[d] ? PBPic.mood(S.moods[d]) + PBPic.MOODS[S.moods[d]].n : "Niet gekozen"}</td><td>${k.length} van ${l.length}</td><td>${o.map(i => esc(PB.label(S, i))).join(", ") || "Alles klaar"}</td></tr>`;
+  }
+  return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
+}
+const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["vraag", "Vraag bij de stemmingsmagneten", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
+function instellingen() {
+  const s = S.settings;
+  return `<div class="kopregel"><h2>Instellingen</h2></div><form id="setf"><div class="vlak"><div class="velden"><div><label for="i-n">Naam op het bord</label><input id="i-n" name="kid_name" maxlength="30" required value="${esc(s.kid_name)}"></div>${PB.PARTS.map(p => `<div><label for="i-${p.id}">${p.n} begint om</label><input id="i-${p.id}" name="${p.id}" type="time" required value="${PB.hm(s[p.id])}"></div>`).join("")}</div></div>
+  <div class="vlak"><h3>Teksten</h3><p class="uit">Schrijf {naam} op de plek waar de naam moet komen. Maak je een vak leeg, dan komt de standaardtekst terug.</p>${TX.map(([k, l, r]) => `<div style="margin-top:12px"><label for="t-${k}">${l}</label><textarea id="t-${k}" name="t-${k}" rows="${r}">${esc((s.texts || {})[k] || PB.TEXTS[k])}</textarea></div>`).join("")}</div><button class="btn">Bewaren</button> <button class="btn licht" type="button" data-do="uitloggen">Uitloggen</button><p class="uit" style="margin-top:12px">Uitloggen geldt op dit apparaat ook voor de aquarium-app.</p></form>`;
+}
+
+// ---------- Venster: iets op het bord ----------
+function itemForm(i, d) {
+  const nieuw = !i.id, elke = !!i.days;
+  frm.innerHTML = `<h2>${nieuw ? "Toevoegen" : "Aanpassen"}</h2>
+  <div class="blok"><span class="lab" id="lpk">Magneet</span><fieldset class="pk" aria-labelledby="lpk"><label><input type="radio" name="picto" value="" ${i.picto_id ? "" : "checked"}><span class="emo">✏️</span>Alleen tekst</label>${S.pictos.filter(p => p.active || p.id === i.picto_id).map(p => `<label><input type="radio" name="picto" value="${p.id}" ${p.id === i.picto_id ? "checked" : ""}>${pic(p)}${esc(p.name)}</label>`).join("")}</fieldset></div>
+  <div class="blok"><label for="f-note">Tekst erbij, zoals met stift</label><input id="f-note" name="note" maxlength="80" value="${esc(i.note)}"></div>
+  <div class="blok velden"><div><label for="f-part">Dagdeel</label><select id="f-part" name="part">${PB.PARTS.map(p => `<option value="${p.id}" ${p.id === i.part ? "selected" : ""}>${p.n}</option>`).join("")}</select></div><div><label for="f-at">Tijd (mag leeg)</label><input id="f-at" name="at" type="time" value="${PB.hm(i.at)}"></div></div>
+  <div class="blok"><label for="f-rep">Wanneer</label><select id="f-rep" name="rep"><option value="een">Eén keer</option><option value="elke" ${elke ? "selected" : ""}>Elke week</option></select></div>
+  <div class="blok" data-een><label for="f-day">Datum</label><input id="f-day" name="day" type="date" value="${i.day || d}"></div>
+  <div class="blok" data-elke><div class="wd">${WD.map(n => `<label><input type="checkbox" name="wd" value="${n}" ${(i.days || [PB.dow(d)]).includes(n) ? "checked" : ""}>${kort(n)}</label>`).join("")}</div><div class="velden" style="margin-top:12px"><div><label for="f-from">Vanaf</label><input id="f-from" name="from" type="date" value="${elke ? i.from_day : d}"></div><div><label for="f-tot">Tot en met (mag leeg)</label><input id="f-tot" name="until" type="date" value="${i.until_day || ""}"></div></div></div>
+  <div class="blok"><label class="vink"><input type="checkbox" name="tick" ${i.tick ? "checked" : ""}>${esc(S.settings.kid_name)} kan dit afvinken</label><label class="vink" data-aq><input type="checkbox" name="aq" ${i.aq_task || nieuw ? "checked" : ""}>Ook afvinken in de aquarium-app</label></div>
+  <p class="err" role="alert"></p>
+  <div class="knoppen"><button class="btn" value="ok">Bewaren</button><button class="btn licht" value="nee" type="button" data-sluit>Annuleren</button>${nieuw ? "" : elke ? `<button class="btn weg" type="button" data-weg="dag">Alleen ${PB.DAYS[PB.dow(d)]} ${PB.nice(d)} weghalen</button><button class="btn weg" type="button" data-weg="stop">Stoppen vanaf deze dag</button>` : `<button class="btn weg" type="button" data-weg="los">Weghalen</button>`}</div>`;
+  const toon = () => {
+    const e = frm.rep.value === "elke", p = S.pictos.find(x => x.id === frm.picto.value);
+    frm.querySelector("[data-een]").hidden = e; frm.querySelector("[data-elke]").hidden = !e;
+    frm.querySelector("[data-aq]").hidden = !(p && p.scene === "vissen" && frm.tick.checked);
+  };
+  toon(); frm.onchange = toon;
+  frm.onsubmit = e => {
+    e.preventDefault();
+    const v = frm, note = v.note.value.trim() || null, e1 = v.rep.value === "elke", days = [...frm.querySelectorAll("[name=wd]:checked")].map(x => +x.value), err = m => frm.querySelector(".err").textContent = m;
+    if (!v.picto.value && !note) return err("Kies een magneet of schrijf een tekst.");
+    if (e1 && !days.length) return err("Kies minstens één dag.");
+    if (!e1 && !v.day.value) return err("Kies een datum.");
+    if (e1 && v.until.value && v.until.value < (v.from.value || d)) return err("De einddatum ligt voor de begindatum.");
+    const row = { picto_id: v.picto.value || null, note, part: v.part.value, at: v.at.value || null, day: e1 ? null : v.day.value, days: e1 ? days : null, from_day: e1 ? v.from.value || d : v.day.value, until_day: e1 ? v.until.value || null : null, tick: v.tick.checked, aq_task: !frm.querySelector("[data-aq]").hidden && v.aq.checked ? "vis" : null };
+    doe(() => PB.db.save("items", row, i.id ? { id: i.id } : undefined), "Staat op het bord.");
+  };
+  frm.onclick = e => {
+    const b = e.target.closest("[data-weg]"); if (!b || !zeker(b)) return;
+    const w = b.dataset.weg;
+    if (w === "dag") doe(() => PB.db.save("items", { skip: [...(i.skip || []), d] }, { id: i.id }), "Weggehaald voor deze dag.");
+    else if (w === "stop" && d > i.from_day) doe(() => PB.db.save("items", { until_day: PB.addDays(d, -1) }, { id: i.id }), "Gestopt vanaf deze dag.");
+    else doe(() => PB.db.del("items", { id: i.id }), "Weggehaald.");
+  };
+  dlg.showModal();
+}
+
+// ---------- Venster: magneet ----------
+function pictoForm(p) {
+  let image = p.image || null; const soort = image ? "foto" : p.emoji ? "emoji" : "art";
+  frm.innerHTML = `<h2>${p.id ? "Magneet aanpassen" : "Nieuwe magneet"}</h2>
+  <div class="blok"><label for="p-n">Naam</label><input id="p-n" name="naam" maxlength="40" required value="${esc(p.name)}"></div>
+  <div class="blok"><label for="p-s">Plaatje</label><select id="p-s" name="soort"><option value="art">Tekening</option><option value="foto" ${soort === "foto" ? "selected" : ""}>Eigen foto</option><option value="emoji" ${soort === "emoji" ? "selected" : ""}>Emoji</option></select></div>
+  <div class="blok" data-s="art"><fieldset class="pk" aria-label="Tekening">${Object.keys(PBPic.ART).map(a => `<label><input type="radio" name="art" value="${a}" ${a === (p.art || "feest") ? "checked" : ""}>${PBPic.svg(a)}${a}</label>`).join("")}</fieldset></div>
+  <div class="blok" data-s="foto"><label for="p-f">Kies een foto</label><input id="p-f" type="file" accept="image/*"><div class="pk" id="p-v" style="margin-top:8px"></div></div>
+  <div class="blok" data-s="emoji"><label for="p-e">Emoji</label><input id="p-e" name="emoji" maxlength="16" value="${esc(p.emoji)}"></div>
+  <div class="blok"><label for="p-a">Animatie na het afvinken</label><div style="display:flex;gap:10px"><select id="p-a" name="scene">${Object.entries(PBScene.SC).map(([k, s]) => `<option value="${k}" ${k === (p.scene || "duim") ? "selected" : ""}>${s.n}</option>`).join("")}</select><button class="btn licht" type="button" data-kijk>Bekijken</button></div></div>
+  <p class="err" role="alert"></p>
+  <div class="knoppen"><button class="btn">Bewaren</button><button class="btn licht" type="button" data-sluit>Annuleren</button>${p.id ? '<button class="btn weg" type="button" data-weg>Weghalen uit de lijst</button>' : ""}</div>`;
+  const toon = () => { frm.querySelectorAll("[data-s]").forEach(x => x.hidden = x.dataset.s !== frm.soort.value); $("#p-v").innerHTML = image ? `<img src="${esc(image)}" alt="Gekozen foto">` : ""; };
+  toon();
+  frm.onchange = async e => {
+    if (e.target.id === "p-f" && e.target.files[0]) { try { image = await klein(e.target.files[0]); } catch (x) { frm.querySelector(".err").textContent = "Deze foto kan niet worden gelezen. Probeer een andere."; } }
+    toon();
+  };
+  frm.onsubmit = e => {
+    e.preventDefault(); const s = frm.soort.value, em = frm.emoji.value.trim(), err = m => frm.querySelector(".err").textContent = m;
+    if (s === "foto" && !image) return err("Kies eerst een foto."); if (s === "emoji" && !em) return err("Vul een emoji in.");
+    const row = { name: frm.naam.value.trim(), art: s === "art" ? frm.art.value : null, emoji: s === "emoji" ? em : null, image: s === "foto" ? image : null, scene: frm.scene.value };
+    if (!row.name) return err("Geef de magneet een naam.");
+    doe(() => PB.db.save("pictos", p.id ? row : { ...row, sort: 100 }, p.id ? { id: p.id } : undefined));
+  };
+  frm.onclick = e => {
+    if (e.target.closest("[data-kijk]")) { const k = frm.scene.value; dlg.close(); PBScene.play(k, { title: PB.compliment(S), sub: (frm.naam.value || "Dit") + " is klaar." }).then(() => dlg.showModal()); }
+    const b = e.target.closest("[data-weg]"); if (b && zeker(b)) doe(() => PB.db.save("pictos", { active: false }, { id: p.id }), "Uit de lijst gehaald. Op het bord blijft hij staan waar hij al hing.");
+  };
+  dlg.showModal();
+}
+// Foto vierkant bijsnijden en verkleinen, zodat hij snel laadt
+async function klein(f) {
+  const b = await createImageBitmap(f), z = Math.min(b.width, b.height), c = document.createElement("canvas"); c.width = c.height = 320;
+  c.getContext("2d").drawImage(b, (b.width - z) / 2, (b.height - z) / 2, z, z, 0, 0, 320, 320);
+  return c.toDataURL("image/jpeg", .82);
+}
+function titelForm(d) {
+  frm.innerHTML = `<h2>${PB.dayName(d)} ${PB.nice(d)}</h2><div class="blok"><label for="d-t">Naam van deze dag, bijvoorbeeld Eerste kerstdag</label><input id="d-t" name="t" maxlength="40" value="${esc(S.titles[d])}"></div><div class="knoppen"><button class="btn">Bewaren</button><button class="btn licht" type="button" data-sluit>Annuleren</button></div>`;
+  frm.onchange = frm.onclick = null;
+  frm.onsubmit = e => { e.preventDefault(); const t = frm.t.value.trim(); doe(() => t ? PB.db.save("days", { day: d, title: t }) : PB.db.del("days", { day: d })); };
+  dlg.showModal();
+}
+async function kopieer() {
+  const van = PB.week(PB.addDays(day, -7)), hier = PB.week(day), V = await PB.db.load(van[0], van[6]);
+  const rows = V.items.filter(i => i.day && van.includes(i.day)).map(i => ({ picto_id: i.picto_id, note: i.note, part: i.part, at: i.at, day: PB.addDays(i.day, 7), days: null, from_day: PB.addDays(i.day, 7), tick: i.tick, aq_task: i.aq_task, sort: i.sort }))
+    .filter(r => !S.items.some(i => i.day === r.day && i.part === r.part && i.picto_id === r.picto_id && i.note === r.note));
+  if (!rows.length) return PB.toast("Er is niets nieuws om over te nemen van vorige week.");
+  await doe(() => PB.db.save("items", rows), `${rows.length} ${rows.length === 1 ? "ding" : "dingen"} overgenomen naar de week van ${PB.nice(hier[0])}.`);
+}
+
+// ---------- Klikken ----------
+document.addEventListener("click", e => {
+  const q = s => e.target.closest(s); let b;
+  if (q("[data-sluit]")) dlg.close();
+  else if (b = q("[data-nieuw]")) itemForm({ part: b.dataset.nieuw, tick: true }, b.dataset.d);
+  else if (b = q("[data-item]")) itemForm(S.items.find(i => i.id === b.dataset.item), b.dataset.d);
+  else if (b = q("[data-picto]")) pictoForm(S.pictos.find(p => p.id === b.dataset.picto));
+  else if (b = q("[data-titel]")) titelForm(b.dataset.titel);
+  else if (b = q("[data-do]")) ({
+    vorige: () => { day = PB.addDays(day, -7); load(); }, volgende: () => { day = PB.addDays(day, 7); load(); }, nu: () => { day = PB.today(); load(); },
+    kopie: () => kopieer().catch(x => PB.toast("Dat lukte niet: " + x.message)), magneet: () => pictoForm({}), uitloggen: async () => { await PB.db.logout(); location.reload(); }
+  })[b.dataset.do]();
+});
+document.addEventListener("submit", e => {
+  if (e.target.id !== "setf") return; e.preventDefault(); const f = e.target;
+  if (!(f.ochtend.value < f.middag.value && f.middag.value < f.avond.value)) return PB.toast("Zet de tijden op volgorde: ochtend, middag, avond.");
+  const texts = Object.fromEntries(TX.map(([k]) => [k, f["t-" + k].value.trim()]).filter(([k, v]) => v && v !== PB.TEXTS[k]));
+  doe(() => PB.db.save("settings", { kid_name: f.kid_name.value.trim() || "kanjer", ochtend: f.ochtend.value, middag: f.middag.value, avond: f.avond.value, texts }, { id: 1 }));
+});
+function route() { const t = location.hash.slice(1); tab = ["week", "magneten", "terugblik", "instellingen"].includes(t) ? t : "week"; }
+addEventListener("hashchange", () => { route(); if (S) load(); });
+async function start() {
+  const me = await PB.gate(true, start); if (!me) return;
+  if (me.offline) { $("#main").hidden = false; $("#main").innerHTML = '<p class="vlak">Geen verbinding. Open de pagina opnieuw als er weer internet is.</p>'; return; }
+  $("#nav").hidden = $("#main").hidden = false; if (PB.DEMO) $("#naarBord").href = "index.html?demo"; route(); await load();
+  if (tab === "week" && innerWidth <= 1000) $(".dagvak.nu")?.scrollIntoView({ block: "start" });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S && !dlg.open && tab !== "instellingen") load(); });
+start();
+}
