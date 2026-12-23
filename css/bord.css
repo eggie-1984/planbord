@@ -1,20 +1,20 @@
 /* Het echte bord nagemaakt: aluminium rand, groene tape tussen de dagen, glittertape tussen ✗ en ✓,
-   roze bloemetjestape tussen de dagdelen. Daarboven de vensterbank met de goudvis in zijn kom. */
+   roze bloemetjestape tussen de dagdelen. Daarboven de jongen en de robot, zijn maatjes. */
 body{background:var(--l2);min-height:100vh;transition:background .6s}
 body[data-deel=ochtend]{--l1:#8cc9e6;--l2:#f6d3ae;--op:#20303a}
 body[data-deel=middag]{--l1:#58aedd;--l2:#cde8f4;--op:#20303a}
 body[data-deel=avond]{--l1:#131d3b;--l2:#35406f;--op:#fff}
 .raam{background:linear-gradient(var(--l1),var(--l2));padding:max(12px,env(safe-area-inset-top)) max(3vw,12px) 0;position:relative;overflow:hidden;color:var(--op)}
+.raam::after{content:"";display:block;position:relative;height:11px;margin:0 calc(-1*max(3vw,12px));background:linear-gradient(#fdfaf4 0 60%,#d8cdb9 60%)}
 .lucht{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .lucht .ster{animation:ster 2.4s ease-in-out infinite alternate}@keyframes ster{from{opacity:.3}}
-.bank{max-width:1240px;margin:0 auto;display:flex;align-items:flex-end;gap:14px;position:relative;padding-bottom:12px}
-.bowl{flex:none;width:clamp(112px,24vw,168px);border:0;background:none;padding:0;border-radius:50%}
-.bowl svg{display:block;width:100%;overflow:visible}
-.zwem{animation:zwem 11s ease-in-out infinite}
-@keyframes zwem{0%,100%{transform:translateX(-13px)}46%{transform:translateX(13px)}50%{transform:translateX(13px) scaleX(-1)}96%{transform:translateX(-13px) scaleX(-1)}}
-.bowl.blij .zwem{animation:salto 1.1s ease-in-out}
-@keyframes salto{40%{transform:translateY(-34px) rotate(-200deg)}100%{transform:rotate(-360deg)}}
-.bel{animation:bel 3.4s linear infinite}@keyframes bel{to{transform:translateY(-70px);opacity:0}}
+.bank{max-width:1240px;margin:0 auto;display:flex;align-items:flex-end;gap:14px;position:relative}
+.duovak{flex:none;width:clamp(132px,31vw,250px);align-self:flex-end;position:relative}
+#maatjes{display:block;width:100%;border:0;background:none;padding:0;border-radius:18px 18px 0 0}
+.duo{display:block;position:relative;aspect-ratio:3/2}
+.duo .mf.aan{animation:none}.duo .mf.oud{opacity:0}
+.namen{position:absolute;inset:auto 0 6px;display:flex;justify-content:space-around;pointer-events:none;z-index:3}
+.namen b{background:#fff;color:var(--ink);font-size:14px;line-height:1;padding:5px 10px;border-radius:9px;box-shadow:0 1px 4px rgba(20,35,60,.3);max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wolk{flex:1;max-width:640px;background:#fff;color:var(--ink);border-radius:18px;padding:12px 14px;margin-bottom:18px;position:relative}
 .wolk::before{content:"";position:absolute;left:-13px;bottom:20px;border:8px solid transparent;border-right-color:#fff;border-left:0;border-right-width:14px}
 .wolk h1{font-size:clamp(19px,4.6vw,26px)}
