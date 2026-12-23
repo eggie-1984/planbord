@@ -1,12 +1,13 @@
 // Beheer: week plannen, magneten maken, terugkijken en instellingen.
 {
 const $ = s => document.querySelector(s), esc = PB.esc, dlg = $("#dlg"), frm = $("#frm");
-let S = null, day = PB.today(), tab = "week", span = [];
+let S = null, day = PB.today(), tab = "week", span = [], maand = PB.today().slice(0, 7) + "-01";
 const WD = [1, 2, 3, 4, 5, 6, 0], kort = d => PB.DAYS[d].slice(0, 2);
 
+const naast = n => { const [j, m] = maand.split("-").map(Number), t = new Date(j, m - 1 + n, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-01`; };   // eerste dag van een andere maand
 async function load() {
   const w = PB.week(day), back = PB.addDays(PB.today(), -27);
-  span = tab === "terugblik" ? [back, PB.today()] : [w[0], w[6]];
+  span = tab === "dagboek" ? [maand, PB.addDays(naast(1), -1)] : tab === "terugblik" ? [back, PB.today()] : [w[0], w[6]];
   try { S = await PB.db.load(...span); render(); } catch (e) { PB.toast("Laden lukte niet. " + (e.message || "")); }
 }
 // Bewaren, sluiten en verversen. Bij een fout blijft het venster open.
@@ -19,7 +20,7 @@ function zeker(b) { if (b.dataset.z) return true; const t = b.textContent; b.dat
 // ---------- Schermen ----------
 function render() {
   document.querySelectorAll("nav a").forEach(a => a.hash === "#" + tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  $("#main").innerHTML = { week, magneten, terugblik, instellingen }[tab]();
+  $("#main").innerHTML = { week, magneten, dagboek, terugblik, instellingen }[tab]();
 }
 const pic = p => p ? PBPic.inner(p) : "";
 function week() {
@@ -41,18 +42,33 @@ function klok(at, d) {
 const door = by => by && by !== S.settings.kid_name ? ` <span class="door">door ${esc(by)}</span>` : "";
 const wie = (i, d) => door((S.info[i.id + "|" + d] || {}).by);
 // Het gevoel per dagdeel, met daaronder elke keuze en de tijd
-const gevoel = d => PB.GEVOEL.map(p => { const m = S.moods[d + "|" + p.id], l = keuzes(d, p.id); return m || l ? `<div class="gv"><b>${p.n}</b> ${m ? PBPic.mood(m) + PBPic.MOODS[m].n : "Weggehaald"}</div>${l}` : ""; }).join("") || "Niet gekozen";
+const gevoel = d => PB.GEVOEL.map(p => { const m = S.moods[d + "|" + p.id], l = keuzes(d, p.id), o = S.notes[d + "|" + p.id]; return m || l || o ? `<div class="gv"><b>${p.n}</b> ${m ? PBPic.mood(m) + PBPic.MOODS[m].n : l ? "Weggehaald" : ""}</div>${l}${o ? `<div class="opm"><q>${esc(o.note)}</q><small>${klok(o.set_at, d)}${door(o.set_by)}</small></div>` : ""}` : ""; }).join("") || "Niet gekozen";
 const keuzes = (d, part) => S.log.filter(x => x.day === d && x.part === part).map(x => `<div class="af"><b>${klok(x.set_at, d)}</b> <span>${x.mood ? PBPic.MOODS[x.mood].n : "Weggehaald"}${door(x.set_by)}</span></div>`).join("");
+// Dagboek: per dag zijn gevoel, wat hij erbij schreef en wat hij gedaan heeft. De nieuwste dag staat bovenaan.
+function dagboek() {
+  const [j, m] = maand.split("-").map(Number), nu = PB.today(); let r = "";
+  for (let d = span[1] < nu ? span[1] : nu; d >= span[0]; d = PB.addDays(d, -1)) {
+    const deel = PB.GEVOEL.map(p => {
+      const g = S.moods[d + "|" + p.id], o = S.notes[d + "|" + p.id];
+      return g || o ? `<div class="db"><div class="dbg">${g ? PBPic.mood(g) : ""}</div><div><b>${p.n}</b>${g ? ` <span>${PBPic.MOODS[g].n}</span>` : ""}${o ? `<p class="stift">${esc(o.note)}</p><small>${klok(o.set_at, d)}${door(o.set_by)}</small>` : ""}</div></div>` : "";
+    }).join("");
+    if (!deel) continue;
+    const k = PB.itemsOn(S, d).filter(i => i.tick && PB.isDone(S, i, d)).map(i => esc(PB.label(S, i)));
+    r += `<article class="vlak dagboek"><h3>${PB.dayName(d)} ${PB.nice(d)}${S.titles[d] ? ` <span class="stift">${esc(S.titles[d])}</span>` : ""}</h3>${deel}${k.length ? `<p class="uit">Gedaan: ${k.join(", ")}</p>` : ""}</article>`;
+  }
+  const naam = new Date(j, m - 1, 1).toLocaleDateString("nl-NL", { month: "long", year: "numeric" });
+  return `<div class="kopregel"><h2>Dagboek van ${esc(S.settings.kid_name)}, ${naam}</h2><button class="btn licht pijl" data-maand="-1" aria-label="Vorige maand">‹</button><button class="btn licht pijl" data-maand="1" aria-label="Volgende maand"${naast(1) > nu ? " disabled" : ""}>›</button></div>${r || '<p class="vlak">In deze maand heeft hij nog niets gekozen of geschreven.</p>'}`;
+}
 function terugblik() {
   let r = "";
   for (let d = PB.today(); d >= span[0]; d = PB.addDays(d, -1)) {
     const l = PB.itemsOn(S, d).filter(i => i.tick), k = l.filter(i => PB.isDone(S, i, d)), o = l.filter(i => !PB.isDone(S, i, d));
-    if (!l.length && !PB.GEVOEL.some(p => S.moods[d + "|" + p.id]) && !S.log.some(x => x.day === d)) continue;
+    if (!l.length && !PB.GEVOEL.some(p => S.moods[d + "|" + p.id] || S.notes[d + "|" + p.id]) && !S.log.some(x => x.day === d)) continue;
     r += `<tr><td><b>${PB.dayName(d)}</b><br>${PB.nice(d)}</td><td data-l="Gevoel">${gevoel(d)}</td><td data-l="Klaar">${k.length} van ${l.length}</td><td data-l="Afgevinkt om">${k.sort((a, b) => ((S.info[a.id + "|" + d] || {}).at || "").localeCompare((S.info[b.id + "|" + d] || {}).at || "")).map(i => `<div class="af"><b>${tijd(i, d) || "?"}</b> <span>${esc(PB.label(S, i))}${wie(i, d)}</span></div>`).join("") || (d === PB.today() ? "Nog niets" : "Niets")}</td><td data-l="Niet afgevinkt">${o.map(i => esc(PB.label(S, i))).join(", ") || "Alles klaar"}</td></tr>`;
   }
   return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Afgevinkt om</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
 }
-const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["aquarium", "Als alles in de aquarium-app klaar is (ook te zien in de aquarium-app)", 2], ["aqrest", "Herinnering als hij de magneet verzet en het aquarium nog niet klaar is", 2], ["vraag", "Vraag bij de gezichtjes. {dagdeel} wordt vanochtend, vanmiddag of vanavond", 1], ["vraagdag", "Vraag over de hele dag", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
+const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["aquarium", "Als alles in de aquarium-app klaar is (ook te zien in de aquarium-app)", 2], ["aqrest", "Herinnering als hij de magneet verzet en het aquarium nog niet klaar is", 2], ["vraag", "Vraag bij de gezichtjes. {dagdeel} wordt vanochtend, vanmiddag of vanavond", 1], ["vraagdag", "Vraag over de hele dag", 1], ["noteer", "Knop om iets bij het gevoel te schrijven", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
 function instellingen() {
   const s = S.settings;
   return `<div class="kopregel"><h2>Instellingen</h2></div><form id="setf"><div class="vlak"><div class="velden"><div><label for="i-n">Naam op het bord</label><input id="i-n" name="kid_name" maxlength="30" required value="${esc(s.kid_name)}"></div>${PB.PARTS.map(p => `<div><label for="i-${p.id}">${p.n} begint om</label><input id="i-${p.id}" name="${p.id}" type="time" required value="${PB.hm(s[p.id])}"></div>`).join("")}</div></div>
@@ -260,7 +276,8 @@ document.addEventListener("submit", e => {
   for (const k of ["jongen", "robot"]) if (f[k].value.trim()) texts[k] = f[k].value.trim();
   doe(() => PB.db.save("settings", { kid_name: f.kid_name.value.trim() || "kanjer", ochtend: f.ochtend.value, middag: f.middag.value, avond: f.avond.value, texts }, { id: 1 }));
 });
-function route() { const t = location.hash.slice(1); tab = ["week", "magneten", "terugblik", "instellingen"].includes(t) ? t : "week"; }
+function route() { const t = location.hash.slice(1); tab = ["week", "magneten", "dagboek", "terugblik", "instellingen"].includes(t) ? t : "week"; }
+document.addEventListener("click", e => { const b = e.target.closest("[data-maand]"); if (b) { maand = naast(+b.dataset.maand); load(); } });
 addEventListener("hashchange", () => { route(); if (S) load(); });
 async function start() {
   const me = await PB.gate(true, start); if (!me) return;

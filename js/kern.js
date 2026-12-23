@@ -26,6 +26,7 @@
     alles: "Alles van vandaag is klaar. Wat goed, {naam}!",
     vraag: "Hoe voel je je {dagdeel}?",
     vraagdag: "Hoe was je hele dag?",
+    noteer: "Iets erbij schrijven",
     blij: "Fijn dat het goed gaat!",
     gaat: "Oké. Dank je wel dat je het laat weten.",
     boos: "Dat is vervelend. Dat mag. Wil je er met iemand over praten?"
@@ -72,11 +73,11 @@
       const { data } = await sb.auth.getSession();
       if (data.session) await sb.realtime.setAuth(data.session.access_token);
       const k = sb.channel("planbord");
-      for (const table of ["pb_settings", "pb_pictos", "pb_items", "pb_done", "pb_moods", "pb_days", "aq_completions"]) k.on("postgres_changes", { event: "*", schema: "public", table }, straks);
+      for (const table of ["pb_settings", "pb_pictos", "pb_items", "pb_done", "pb_moods", "pb_notes", "pb_days", "aq_completions"]) k.on("postgres_changes", { event: "*", schema: "public", table }, straks);
       k.subscribe(s => { if (s === "SUBSCRIBED") straks(); });
     },
     async load(from, to) {
-      const [st, pi, it, dn, mo, da, aq, ml, tk] = (await Promise.all([
+      const [st, pi, it, dn, mo, da, aq, ml, tk, no] = (await Promise.all([
         sb.from("pb_settings").select("*").eq("id", 1).single(),
         sb.from("pb_pictos").select("*").order("sort").order("name"),
         sb.from("pb_items").select("*").or(`day.is.null,and(day.gte.${from},day.lte.${to})`),
@@ -85,12 +86,14 @@
         sb.from("pb_days").select("*").gte("day", from).lte("day", to),
         sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name,prev_due,prev_override").gte("done_on", from).lte("done_on", to),
         sb.from("pb_mood_log").select("day,part,mood,set_at,set_by").gte("day", from).lte("day", to).order("set_at"),   // alleen beheer krijgt hier iets terug
-        sb.from("aq_tasks").select("id,title,kind,days,due_date,due_override,created_at").eq("active", true)
+        sb.from("aq_tasks").select("id,title,kind,days,due_date,due_override,created_at").eq("active", true),
+        sb.from("pb_notes").select("day,part,note,set_at,set_by").gte("day", from).lte("day", to)
       ])).map(ok);
-      return pack(st, pi, it, dn, mo, da, aq, ml, tk);
+      return pack(st, pi, it, dn, mo, da, aq, ml, tk, no);
     },
     toggle: async (item, day, on) => ok(await sb.rpc("pb_toggle", { p_item: item, p_day: day, p_done: on })),
     mood: async (day, mood, part) => ok(await sb.rpc("pb_mood", { p_day: day, p_mood: mood, p_part: part || "dag" })),
+    note: async (day, part, note) => ok(await sb.rpc("pb_note", { p_day: day, p_part: part, p_note: note })),
     move: async (item, day, to, part, at, mode) => ok(await sb.rpc("pb_move", { p_item: item, p_day: day, p_to: to, p_part: part, p_at: at, p_mode: mode })),
     async save(table, row, match) {
       const t = sb.from("pb_" + table);
@@ -111,7 +114,7 @@
       ? (t.due_override || t.due_date || "9999") <= dag || aq.some(c => c.task_id === t.id && c.done_on > dag && (c.prev_override || c.prev_due || "9999") <= dag)   // stond die dag nog open
       : (t.days || []).includes(dow(dag))));
   }
-  function pack(settings, pictos, items, done, moods, days, aq, log, taken = []) {
+  function pack(settings, pictos, items, done, moods, days, aq, log, taken = [], notes = []) {
     const set = new Set(), info = {};   // info: wanneer en door wie afgevinkt (bij twee keer telt de eerste)
     const klaar = (k, at, by) => { set.add(k); if (at && (!info[k] || at < info[k].at)) info[k] = { at, by }; };
     for (const d of done) klaar(d.item_id + "|" + d.day, d.done_at, d.done_by);
@@ -123,7 +126,7 @@
       if (c && i.aq_task.startsWith("zelf:")) roep[i.id + "|" + d] = 1;
       else if (c) { klaar(i.id + "|" + d, c.done_at, c.done_by_name); auto[i.id + "|" + d] = 1; }
     }
-    return { settings, pictos, items, done: set, info, auto, roep, log, aqDag: today(), aqOpen: aqMoet(today(), aq, taken).filter(t => !aq.some(c => c.task_id === t.id && c.done_on === today())).map(t => ({ id: t.id, title: t.title })), moods: Object.fromEntries(moods.map(m => [m.day + "|" + (m.part || "dag"), m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+    return { settings, pictos, items, done: set, info, auto, roep, log, notes: Object.fromEntries(notes.map(n => [n.day + "|" + n.part, n])), aqDag: today(), aqOpen: aqMoet(today(), aq, taken).filter(t => !aq.some(c => c.task_id === t.id && c.done_on === today())).map(t => ({ id: t.id, title: t.title })), moods: Object.fromEntries(moods.map(m => [m.day + "|" + (m.part || "dag"), m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 
   // ---------- Gegevens: voorbeeld ----------
@@ -144,7 +147,8 @@
     const hit = (r, m) => Object.entries(m).every(([k, v]) => r[k] === v);
     return {
       me: async () => ({ name: "Voorbeeld", beheer: true, mag: true }), login: async () => {}, volg: async () => {}, logout: async () => { localStorage.removeItem(K); },
-      load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || []); },
+      load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || [], [], c.notes || []); },
+      note: async (day, part, note) => { D.notes = (D.notes || []).filter(x => x.day !== day || x.part !== part); if (note) D.notes.push({ day, part, note, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
       toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
       mood: async (day, mood, part) => { D.moods = D.moods.filter(x => x.day !== day || (x.part || "dag") !== part); if (mood) D.moods.push({ day, part, mood }); (D.log ||= []).push({ day, part, mood, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
       async move(item, day, to, part, at, mode) {      // vereenvoudigd: het echte werk doet pb_move in de database
