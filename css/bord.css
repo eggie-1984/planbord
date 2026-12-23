@@ -97,3 +97,8 @@ button.mag:hover .schijf{transform:translateY(-3px) rotate(-3deg)}
 .sprong{animation:sprong .7s}@keyframes sprong{30%{transform:translateY(-20px) scale(1.1)}60%{transform:translateY(0) scale(1.1,.92)}}
 @media(max-width:480px){.balk{flex-wrap:nowrap}.kies button{padding:8px 12px;font-size:15px;white-space:nowrap}.tools{gap:5px}.rond{width:44px;height:44px}.mag em{font-size:14px}.wolk{padding:10px 12px}.nu{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.zwem,.bel,.lucht .ster,.nudge .schijf,.sprong{animation:none}}
+.herinner{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32px));box-shadow:0 20px 50px rgba(20,30,45,.4);text-align:center}
+.herinner::backdrop{background:rgba(25,35,50,.55)}
+.herinner h2{font-size:22px;margin:0 0 10px}
+.herinner ul{list-style:none;margin:0 0 18px;padding:0;font:700 19px/1.5 Nunito,sans-serif}
+.herinner .btn{display:flex;justify-content:center;align-items:center;width:100%;min-height:54px;margin-top:10px;font-size:18px;box-sizing:border-box;text-decoration:none}
