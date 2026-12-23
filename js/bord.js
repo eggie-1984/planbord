@@ -46,13 +46,13 @@ async function load() {
     const z = b.getBoundingClientRect(); b.animate([{ transform: `translate(${v[1].left - z.left}px,${v[1].top - z.top}px)` }, { transform: "none" }], { duration: 450, easing: "ease-in-out" });
   }
 }
-const pas = q => { if (q.mood !== undefined) { if (q.mood) S.moods[q.day] = q.mood; else delete S.moods[q.day]; } else S.done[q.on ? "add" : "delete"](q.item + "|" + q.day); };
+const pas = q => { if (q.mood !== undefined) { const k = q.day + "|" + (q.part || "dag"); if (q.mood) S.moods[k] = q.mood; else delete S.moods[k]; } else S.done[q.on ? "add" : "delete"](q.item + "|" + q.day); };
 // Zonder internet blijft de magneet gewoon hangen; het bewaren gebeurt zodra het weer kan.
 let bezig = null;
 const stuur = () => bezig = bezig || (async () => {
   while (wachtrij.length) {
     const q = wachtrij[0];
-    try { q.mood !== undefined ? await PB.db.mood(q.day, q.mood) : await PB.db.toggle(q.item, q.day, q.on); }
+    try { q.mood !== undefined ? await PB.db.mood(q.day, q.mood, q.part) : await PB.db.toggle(q.item, q.day, q.on); }
     catch (e) { if (e.code !== "P0001") break; PB.toast(e.message); }   // P0001 = onze eigen regel zei nee; al het andere proberen we later opnieuw
     wachtrij.shift(); store.set("wachtrij", wachtrij);
   }
@@ -75,8 +75,15 @@ function volgende() {
   return [...open.filter(i => idx(i) === nu), ...open.filter(i => idx(i) > nu), ...open.filter(i => idx(i) < nu)];
 }
 function kop(d) {
-  const t = d === PB.today(), m = S.moods[d];
-  return `<div class="kop${t ? " vandaag" : ""}" data-kop="${d}">${S.titles[d] ? `<div class="stift">${PB.esc(S.titles[d])}</div>` : ""}<div>${view === "week" ? `<button class="naam" data-open="${d}">${PB.dayName(d)}</button>` : `<h2 class="naam">${PB.dayName(d)}</h2>`}<div class="datum">${t && view === "dag" ? "Vandaag, " : ""}${PB.nice(d)}</div></div>${view === "week" && m ? `<div class="minimood" title="${PBPic.MOODS[m].n}">${PBPic.mood(m)}</div>` : ""}<div class="kv">${X}${V}</div></div>`;
+  const t = d === PB.today(), m = PB.GEVOEL.filter(p => S.moods[d + "|" + p.id]);
+  return `<div class="kop${t ? " vandaag" : ""}" data-kop="${d}">${S.titles[d] ? `<div class="stift">${PB.esc(S.titles[d])}</div>` : ""}<div>${view === "week" ? `<button class="naam" data-open="${d}">${PB.dayName(d)}</button>` : `<h2 class="naam">${PB.dayName(d)}</h2>`}<div class="datum">${t && view === "dag" ? "Vandaag, " : ""}${PB.nice(d)}</div></div>${view === "week" && m.length ? `<div class="minimood">${m.map(p => { const k = S.moods[d + "|" + p.id]; return `<span role="img" aria-label="${p.n}: ${PBPic.MOODS[k].n}" title="${p.n}: ${PBPic.MOODS[k].n}">${PBPic.mood(k)}</span>`; }).join("")}</div>` : ""}<div class="kv">${X}${V}</div></div>`;
+}
+// De drie gezichtjes onder een dagdeel. Een dagdeel dat nog moet komen kan hij nog niet kiezen.
+function gevoel(d, p, i) {
+  const t = PB.today(); if (d > t || d < PB.addDays(t, -7)) return "";
+  const m = S.moods[d + "|" + p.id], heel = p.id === "dag", straks = d === t && i > PB.PARTS.findIndex(x => x.id === PB.nowPart(S));
+  const vraag = heel ? (d === t ? PB.text(S, "vraagdag") : `Hoe was je hele ${PB.DAYS[PB.dow(d)]}?`) : d === t ? PB.text(S, "vraag").replaceAll("{dagdeel}", "van" + p.id) : `Hoe voelde je je op ${PB.DAYS[PB.dow(d)]}${p.id}?`;
+  return `<div class="gevoel${straks ? " straks" : ""}${heel ? " heel" : ""}" data-gevoel="${p.id}"><h2>${PB.esc(vraag)}</h2><div class="${m ? "gekozen" : ""}">${Object.entries(PBPic.MOODS).map(([k, v]) => `<button data-mood="${k}" aria-pressed="${m === k}"${straks ? ' aria-disabled="true"' : ""}>${PBPic.mood(k)}${v.n}</button>`).join("")}</div>${m ? `<p>${PB.esc(PB.text(S, m))}</p>` : ""}</div>`;
 }
 function render() {
   if (!S) return;
@@ -91,11 +98,9 @@ function render() {
       const l = PB.itemsOn(S, d, p.id);
       return `<div class="cel${j ? "" : " eerst"}${d === t && p.id === deel ? " nu-vak" : ""}">${l.map(it => magneet(it, d)).join("") || (view === "dag" ? '<div class="leeg">Vrij</div>' : "")}</div>`;
     }).join("");
+    if (view === "dag") h += gevoel(day, p, i);
   });
-  if (view === "dag" && day <= t && day >= PB.addDays(t, -7)) {
-    const m = S.moods[day];
-    h += `<div class="gevoel"><h2>${PB.esc(day === t ? PB.text(S, "vraag") : "Hoe voelde je je op " + PB.DAYS[PB.dow(day)] + "?")}</h2><div class="${m ? "gekozen" : ""}">${Object.entries(PBPic.MOODS).map(([k, v]) => `<button data-mood="${k}" aria-pressed="${m === k}">${PBPic.mood(k)}${v.n}</button>`).join("")}</div>${m ? `<p>${PB.esc(PB.text(S, m))}</p>` : ""}</div>`;
-  }
+  if (view === "dag") h += gevoel(day, PB.GEVOEL[3], -1);      // de hele dag: altijd te kiezen
   $("#kast").className = "kast " + view;
   $("#kast").innerHTML = `<div class="bord"><i class="hoek"></i><i class="hoek"></i><i class="hoek"></i><i class="hoek"></i><div class="wit" data-v="${view}">${h}</div></div>`;
   const wit = $(".wit");
@@ -198,9 +203,11 @@ kast.addEventListener("click", e => {
   if (b) { if (sleepte) sleepte = false; else schuif(b); }
   if (o) { day = o.dataset.open; view = "dag"; render(); scrollTo({ top: 0 }); }
   if (m) {
-    const nieuw = S.moods[day] === m.dataset.mood ? null : m.dataset.mood;
-    bewaar({ day, mood: nieuw }); toon(...KLIK); render();
-    const el = $(`[data-mood="${m.dataset.mood}"]`); el.focus({ preventScroll: true }); if (nieuw) el.classList.add("sprong");
+    const part = m.closest("[data-gevoel]").dataset.gevoel;
+    if (m.getAttribute("aria-disabled")) return PB.toast(`Dat kun je van${part} kiezen.`);
+    const nieuw = S.moods[day + "|" + part] === m.dataset.mood ? null : m.dataset.mood;
+    bewaar({ day, part, mood: nieuw }); toon(...KLIK); render();
+    const el = $(`[data-gevoel="${part}"] [data-mood="${m.dataset.mood}"]`); el.focus({ preventScroll: true }); if (nieuw) el.classList.add("sprong");
   }
 });
 // Tik op "Nu" in de tekstwolk: ga naar die magneet
