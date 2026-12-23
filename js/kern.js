@@ -88,6 +88,7 @@
     },
     toggle: async (item, day, on) => ok(await sb.rpc("pb_toggle", { p_item: item, p_day: day, p_done: on })),
     mood: async (day, mood) => ok(await sb.rpc("pb_mood", { p_day: day, p_mood: mood })),
+    move: async (item, day, to, part, at, mode) => ok(await sb.rpc("pb_move", { p_item: item, p_day: day, p_to: to, p_part: part, p_at: at, p_mode: mode })),
     async save(table, row, match) {
       const t = sb.from("pb_" + table);
       return ok(await (match ? t.update(row).match(match).select() : t.upsert(row).select()));
@@ -143,6 +144,14 @@
       load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || []); },
       toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
       mood: async (day, mood) => { D.moods = D.moods.filter(x => x.day !== day); if (mood) D.moods.push({ day, mood }); (D.log ||= []).push({ day, mood, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
+      async move(item, day, to, part, at, mode) {      // vereenvoudigd: het echte werk doet pb_move in de database
+        const i = D.items.find(x => x.id === item), los = { ...i, id: id(), part, at };
+        if (i.day) Object.assign(i, { day: to, from_day: to, part, at });
+        else if (mode === "alles" || (mode === "dag" && day === to && i.days.length === 1)) Object.assign(i, { part, at });
+        else if (mode === "keer") { D.items.push({ ...los, day: to, days: null, from_day: to, skip: [] }); i.skip = [...(i.skip || []), day]; }
+        else { D.items.push({ ...los, days: [dow(to)], from_day: to }); i.days = i.days.filter(n => n !== dow(day)); }
+        put();
+      },
       async save(t, row, match) {
         if (t === "settings") Object.assign(D.settings, row);
         else if (match) D[t].filter(r => hit(r, match)).forEach(r => Object.assign(r, row));

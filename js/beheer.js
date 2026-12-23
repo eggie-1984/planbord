@@ -25,7 +25,8 @@ const pic = p => p ? PBPic.inner(p) : "";
 function week() {
   const w = PB.week(day);
   return `<div class="kopregel"><h2>${PB.nice(w[0])} t/m ${PB.nice(w[6])}</h2><button class="btn licht pijl" data-do="vorige" aria-label="Vorige week">‹</button><button class="btn licht" data-do="nu">Deze week</button><button class="btn licht pijl" data-do="volgende" aria-label="Volgende week">›</button><button class="btn licht" data-do="kopie">Losse dingen van vorige week overnemen</button></div>
-  <div class="dagen">${w.map(d => `<section class="dagvak${d === PB.today() ? " nu" : ""}"><div class="dagkop"><b>${PB.dayName(d)}</b><span class="datum">${PB.nice(d)}</span>${S.moods[d] ? PBPic.mood(S.moods[d]) : ""}<br><button data-titel="${d}" class="${S.titles[d] ? "stift" : ""}">${S.titles[d] ? esc(S.titles[d]) : "Naam geven"}</button></div><div class="delen">${PB.PARTS.map(p => `<div class="deel"><span>${p.n}</span>${PB.itemsOn(S, d, p.id).map(i => { const q = PB.picto(S, i); return `<button class="chip" data-item="${i.id}" data-d="${d}">${pic(q)}<span class="t">${q ? esc(q.name) : `<span class="stift">${esc(i.note)}</span>`}<small>${[q && i.note ? esc(i.note) : "", PB.hm(i.at), i.days ? (i.days.length === 7 ? "elke dag" : "elke week") : ""].filter(Boolean).join(", ")}</small></span>${PB.isDone(S, i, d) ? '<span class="ok" title="Klaar">✓</span>' : ""}</button>`; }).join("")}<button class="plus" data-nieuw="${p.id}" data-d="${d}" aria-label="Toevoegen op ${PB.DAYS[PB.dow(d)]}${p.id}">+ Toevoegen</button></div>`).join("")}</div></section>`).join("")}</div>`;
+  <p class="uit">Sleep een magneet naar een ander dagdeel of een andere dag. Op een telefoon houd je hem eerst even vast.</p>
+  <div class="dagen">${w.map(d => `<section class="dagvak${d === PB.today() ? " nu" : ""}"><div class="dagkop"><b>${PB.dayName(d)}</b><span class="datum">${PB.nice(d)}</span>${S.moods[d] ? PBPic.mood(S.moods[d]) : ""}<br><button data-titel="${d}" class="${S.titles[d] ? "stift" : ""}">${S.titles[d] ? esc(S.titles[d]) : "Naam geven"}</button></div><div class="delen">${PB.PARTS.map(p => `<div class="deel" data-part="${p.id}" data-dag="${d}"><span>${p.n}</span>${PB.itemsOn(S, d, p.id).map(i => { const q = PB.picto(S, i); return `<button class="chip" data-item="${i.id}" data-d="${d}">${pic(q)}<span class="t">${q ? esc(q.name) : `<span class="stift">${esc(i.note)}</span>`}<small>${[q && i.note ? esc(i.note) : "", PB.hm(i.at), i.days ? (i.days.length === 7 ? "elke dag" : "elke week") : ""].filter(Boolean).join(", ")}</small></span>${PB.isDone(S, i, d) ? '<span class="ok" title="Klaar">✓</span>' : ""}</button>`; }).join("")}<button class="plus" data-nieuw="${p.id}" data-d="${d}" aria-label="Toevoegen op ${PB.DAYS[PB.dow(d)]}${p.id}">+ Toevoegen</button></div>`).join("")}</div></section>`).join("")}</div>`;
 }
 function magneten() {
   return `<div class="kopregel"><h2>Magneten</h2><button class="btn" data-do="magneet">Nieuwe magneet</button></div><p class="uit">Tik op een magneet om de naam, het plaatje of de animatie te veranderen. Je kunt ook een foto gebruiken, bijvoorbeeld van iemand die op bezoek komt.</p><div class="raster">${S.pictos.filter(p => p.active).map(p => `<button class="kaart" data-picto="${p.id}">${pic(p)}${esc(p.name)}<small>Animatie: ${esc((PBScene.SC[p.scene] || PBScene.SC.duim).n)}</small></button>`).join("")}</div>`;
@@ -152,8 +153,66 @@ async function kopieer() {
   await doe(() => PB.db.save("items", rows), `${rows.length} ${rows.length === 1 ? "ding" : "dingen"} overgenomen naar de week van ${PB.nice(hier[0])}.`);
 }
 
+// ---------- Slepen in de week ----------
+let sleep = null, netGesleept = false;
+const plek = (x, y) => document.elementFromPoint(x, y)?.closest(".deel");
+function pak() {      // de magneet komt los: een kopie volgt de muis of vinger
+  const s = sleep, r = s.b.getBoundingClientRect(); s.los = true; clearTimeout(s.t);
+  s.dx = s.x - r.left; s.dy = s.y - r.top;
+  s.kopie = s.b.cloneNode(true); s.kopie.classList.add("zweef"); s.kopie.style.width = r.width + "px"; s.kopie.removeAttribute("data-item");
+  document.body.append(s.kopie); s.b.classList.add("weg"); document.body.classList.add("sleept"); if (s.touch) navigator.vibrate?.(20);
+  beweeg(); s.rol = setInterval(() => {      // bij de rand van het scherm vanzelf doorschuiven
+    const v = s.y < 130 ? -14 : s.y > innerHeight - 70 ? 14 : 0, h = s.x < 40 ? -14 : s.x > innerWidth - 40 ? 14 : 0;
+    if (v || h) { scrollBy(h, v); beweeg(); }
+  }, 16);
+}
+function beweeg() {
+  const s = sleep; s.kopie.style.transform = `translate(${s.x - s.dx}px,${s.y - s.dy}px) rotate(-2deg)`;
+  const doel = plek(s.x, s.y); if (doel === s.doel) return;
+  s.doel?.classList.remove("hier"); s.doel = doel; doel?.classList.add("hier");
+}
+function stopSleep(gelukt) {
+  const s = sleep; sleep = null; if (!s) return; clearTimeout(s.t); clearInterval(s.rol); if (!s.los) return;
+  s.kopie.remove(); s.b.classList.remove("weg"); s.doel?.classList.remove("hier"); document.body.classList.remove("sleept");
+  netGesleept = true; setTimeout(() => { netGesleept = false; }, 50);
+  if (gelukt && s.doel) verplaats(S.items.find(i => i.id === s.b.dataset.item), s.b.dataset.d, s.doel.dataset.dag, s.doel.dataset.part);
+}
+document.addEventListener("pointerdown", e => {
+  const b = e.target.closest(".chip[data-item]"); if (!b || e.button || sleep) return;
+  sleep = { b, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId, touch: e.pointerType === "touch", los: false };
+  if (sleep.touch) sleep.t = setTimeout(pak, 350);
+});
+document.addEventListener("pointermove", e => {
+  const s = sleep; if (!s || e.pointerId !== s.id) return; s.x = e.clientX; s.y = e.clientY;
+  if (s.los) return beweeg();
+  if (Math.hypot(s.x - s.x0, s.y - s.y0) > 8) s.touch ? stopSleep() : pak();      // op een telefoon is meteen bewegen gewoon scrollen
+});
+document.addEventListener("pointerup", e => { if (sleep?.id === e.pointerId) stopSleep(true); });
+document.addEventListener("pointercancel", e => { if (sleep?.id === e.pointerId) stopSleep(); });
+document.addEventListener("touchmove", e => { if (sleep?.los) e.preventDefault(); }, { passive: false });
+document.addEventListener("contextmenu", e => { if (sleep) e.preventDefault(); });
+document.addEventListener("dragstart", e => { if (e.target.closest?.(".chip")) e.preventDefault(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && sleep) stopSleep(); });
+
+function verplaats(i, d, naar, part) {
+  if (!i || (d === naar && i.part === part)) return;
+  if (PB.itemsOn(S, naar, part).some(x => x.picto_id === i.picto_id && x.note === i.note)) return PB.toast("Die hangt daar al.");
+  // Past de tijd niet bij het nieuwe dagdeel, dan gaat hij eraf
+  const s = S.settings, t = PB.hm(i.at), grens = { ochtend: ["00:00", PB.hm(s.middag)], middag: [PB.hm(s.middag), PB.hm(s.avond)], avond: [PB.hm(s.avond), "24:00"] }[part];
+  const at = t && t >= grens[0] && t < grens[1] ? i.at : null, extra = t && !at ? ` De tijd ${t} is eraf gehaald.` : "";
+  const ga = mode => doe(() => PB.db.move(i.id, d, naar, part, at, mode), "Verplaatst." + extra);
+  if (i.day) return ga("keer");
+  const n = PB.DAYS[PB.dow(d)], n2 = PB.DAYS[PB.dow(naar)], dagen = WD.filter(x => i.days.includes(x));
+  frm.innerHTML = `<h2>${esc(PB.label(S, i))}</h2><p>Naar ${n2}${part}. Voor wanneer geldt dat?</p>
+  <div class="keuzes"><button class="btn" type="button" data-mode="keer">Alleen ${n} ${PB.nice(d)}</button><button class="btn licht" type="button" data-mode="dag">${d === naar ? `Elke ${n}` : `Voortaan elke ${n2} in plaats van ${n}`}</button>${d === naar && dagen.length > 1 ? `<button class="btn licht" type="button" data-mode="alles">Alle dagen: ${dagen.map(kort).join(", ")}</button>` : ""}<button class="btn licht" type="button" data-sluit>Annuleren</button></div>`;
+  frm.onchange = null; frm.onsubmit = e => e.preventDefault();
+  frm.onclick = e => { const b = e.target.closest("[data-mode]"); if (b && !b.disabled) { frm.querySelectorAll("[data-mode]").forEach(x => x.disabled = true); ga(b.dataset.mode).then(() => frm.querySelectorAll("[data-mode]").forEach(x => x.disabled = false)); } };
+  dlg.showModal();
+}
+
 // ---------- Klikken ----------
 document.addEventListener("click", e => {
+  if (netGesleept) return;
   const q = s => e.target.closest(s); let b;
   if (q("[data-sluit]")) dlg.close();
   else if (b = q("[data-nieuw]")) itemForm({ part: b.dataset.nieuw, tick: true }, b.dataset.d);
@@ -182,7 +241,7 @@ async function start() {
   if (tab === "week" && innerWidth <= 1000) $(".dagvak.nu")?.scrollIntoView({ block: "start" });
 }
 // Niet verversen terwijl er iets ingevuld wordt
-const ververs = () => { if (!document.hidden && S && !dlg.open && tab !== "instellingen") load(); };
+const ververs = () => { if (!document.hidden && S && !dlg.open && !sleep && tab !== "instellingen") load(); };
 document.addEventListener("visibilitychange", ververs);
 let volgt = false;
 start();
