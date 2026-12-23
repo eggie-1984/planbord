@@ -52,7 +52,7 @@ body[data-deel=avond]{--l1:#131d3b;--l2:#35406f;--op:#fff}
 .dag .kop .stift{font-size:28px}
 .kv{display:grid;grid-template-columns:1fr 1fr;margin-top:4px;border-bottom:9px solid var(--groen);margin-inline:-8px;padding:2px 0 6px}
 .kv svg{width:26px;height:26px;margin:auto;fill:none;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
-.minimood{position:absolute;right:4px;top:4px;width:28px}
+.minimood{display:flex;justify-content:center;gap:3px;margin-top:3px}.minimood svg{display:block;width:22px;height:22px}
 /* vakken */
 .cel{position:relative;border-left:9px solid var(--groen);min-height:148px;padding:12px 0 14px}
 .dag .cel{min-height:120px}
@@ -85,15 +85,16 @@ button.mag:hover .schijf{transform:translateY(-3px) rotate(-3deg)}
 .week .info{padding:5px 8px;gap:6px}.week .info .stift{font-size:20px}.week .info b{font-size:13px}
 .week .naam{cursor:pointer}
 .leeg{text-align:center;color:var(--soft);font-weight:700;position:relative;z-index:1;width:fit-content;margin:26px auto;background:#f6f8f9;padding:4px 14px;border-radius:8px}
-.gevoel{padding:14px 12px 18px;text-align:center;grid-column:1/-1;border-top:9px solid var(--groen);background:#fbfcfd}
-.gevoel h2{font-size:21px;margin-bottom:10px}
+.gevoel{padding:10px 12px 12px;text-align:center;grid-column:1/-1;border-top:1px solid #d5dde1;background:#fbfcfd}
+.gevoel h2{font-size:18px;margin-bottom:4px}
 .gevoel div{display:flex;justify-content:center;gap:clamp(12px,5vw,30px)}
 .gevoel button{border:0;background:none;padding:4px;font-weight:800;border-radius:14px}
-.gevoel svg{display:block;width:72px;height:72px;margin:6px auto 12px;border-radius:50%;box-shadow:2px 5px 7px rgba(25,35,50,.32);transition:transform .25s}
+.gevoel svg{display:block;width:56px;height:56px;margin:5px auto 9px;border-radius:50%;box-shadow:2px 5px 7px rgba(25,35,50,.32);transition:transform .25s}
 .gevoel button:hover svg{transform:translateY(-3px)}
 .gevoel [aria-pressed=true] svg{box-shadow:0 0 0 3px #fff,0 0 0 7px var(--blauw)}
 .gevoel .gekozen button[aria-pressed=false]{opacity:.55}
-.gevoel p{margin:12px 0 0;font-size:17px}
+.gevoel p{margin:8px 0 0;font-size:17px}
+.gevoel.straks button{opacity:.35}.gevoel.straks h2{color:var(--soft)}
 .sprong{animation:sprong .7s}@keyframes sprong{30%{transform:translateY(-20px) scale(1.1)}60%{transform:translateY(0) scale(1.1,.92)}}
 @media(max-width:480px){.balk{flex-wrap:nowrap}.kies button{padding:8px 12px;font-size:15px;white-space:nowrap}.tools{gap:5px}.rond{width:44px;height:44px}.mag em{font-size:14px}.wolk{padding:10px 12px}.nu{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.zwem,.bel,.lucht .ster,.nudge .schijf,.sprong{animation:none}}
@@ -102,3 +103,4 @@ button.mag:hover .schijf{transform:translateY(-3px) rotate(-3deg)}
 .herinner h2{font-size:22px;margin:0 0 10px}
 .herinner ul{list-style:none;margin:0 0 18px;padding:0;font:700 19px/1.5 Nunito,sans-serif}
 .herinner .btn{display:flex;justify-content:center;align-items:center;width:100%;min-height:54px;margin-top:10px;font-size:18px;box-sizing:border-box;text-decoration:none}
+.gevoel.heel{border-top:9px solid var(--groen);padding-block:14px 18px}.gevoel.heel h2{font-size:21px}.gevoel.heel svg{width:72px;height:72px}
