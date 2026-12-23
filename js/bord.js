@@ -125,6 +125,22 @@ $("#maatjes").onclick = () => { maatjes[Math.random() < .5 ? "zwaai" : "duim"]()
 
 // ---------- Magneten verschuiven ----------
 const rust = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Wat staat er vandaag nog open in de aquarium-app voor deze magneet?
+function aqRest(it, d) {
+  if (!it.aq_task || d !== PB.today() || S.aqDag !== d || PB.isDone(S, it, d)) return [];
+  const wat = it.aq_task.replace(/^(zie|zelf):/, "");
+  return (S.aqOpen || []).filter(x => wat === "alles" || x.id === wat);
+}
+// Herinnering: hij mag de magneet toch op klaar zetten, want soms gaat iets niet
+function herinner(rest) {
+  return new Promise(klaar => {
+    const el = document.createElement("dialog"); el.className = "herinner"; el.setAttribute("aria-labelledby", "hTekst");
+    el.innerHTML = `<h2 id="hTekst">${PB.esc(PB.text(S, "aqrest"))}</h2><ul>${rest.map(x => `<li>${PB.esc(x.title)}</li>`).join("")}</ul><a class="btn" href="../aquarium/">Naar het aquarium</a><button class="btn licht" type="button" value="toch">Toch op klaar zetten</button><button class="btn licht" type="button" value="">Nog niet</button>`;
+    el.onclick = e => { const k = e.target.closest("button"); if (k) el.close(k.value); };
+    el.onclose = () => { const v = el.returnValue === "toch"; el.remove(); klaar(v); };
+    document.body.append(el); el.showModal();
+  });
+}
 async function schuif(b) {
   if (busy) return;
   const it = S.items.find(i => i.id === b.dataset.id), d = b.dataset.day, t = PB.today();
@@ -135,6 +151,12 @@ async function schuif(b) {
   if (S.auto?.[it.id + "|" + d]) {     // klaar gezet door de aquarium-app: hier terugzetten zou meteen terugspringen
     b.style.transform = ""; b.classList.add("schud"); setTimeout(() => b.classList.remove("schud"), 450);
     PB.toast("Dit is klaar in de aquarium-app. Daar kun je het ook weer terugzetten."); return;
+  }
+  const rest = aqRest(it, d);
+  if (rest.length) {
+    b.style.transform = ""; busy = true; const toch = await herinner(rest); busy = false;
+    if (!toch) { inhalen(); return; }
+    b = $(`.mag[data-id="${it.id}"][data-day="${d}"]`); if (!b) return;
   }
   busy = true;
   const on = !PB.isDone(S, it, d), rij = b.closest(".rij"), a = b.getBoundingClientRect();

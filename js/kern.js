@@ -18,6 +18,7 @@
   const PARTS = [{ id: "ochtend", n: "Ochtend" }, { id: "middag", n: "Middag" }, { id: "avond", n: "Avond" }];
 
   const TEXTS = {
+    aqrest: "Nog niet alles in het aquarium is klaar. Dit moet nog:",
     aquarium: "Alles in het aquarium is klaar! Schuif nu je magneet naar klaar.",
     klaar: "Goed gedaan, {naam}!\nTop, {naam}!\nLekker bezig, {naam}!\nDat heb je mooi gedaan, {naam}!",
     alles: "Alles van vandaag is klaar. Wat goed, {naam}!",
@@ -81,7 +82,7 @@
         sb.from("pb_days").select("*").gte("day", from).lte("day", to),
         sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name,prev_due,prev_override").gte("done_on", from).lte("done_on", to),
         sb.from("pb_mood_log").select("day,mood,set_at,set_by").gte("day", from).lte("day", to).order("set_at"),   // alleen beheer krijgt hier iets terug
-        sb.from("aq_tasks").select("id,kind,days,due_date,due_override,created_at").eq("active", true)
+        sb.from("aq_tasks").select("id,title,kind,days,due_date,due_override,created_at").eq("active", true)
       ])).map(ok);
       return pack(st, pi, it, dn, mo, da, aq, ml, tk);
     },
@@ -97,10 +98,14 @@
   function aqKlaar(taak, dag, aq, taken) {
     const op = aq.filter(c => c.done_on === dag), laatste = l => l.reduce((x, y) => x.done_at > y.done_at ? x : y);
     if (taak !== "alles") { const l = op.filter(c => c.task_id === taak); return l.length ? laatste(l) : null; }
-    const moet = taken.filter(t => t.created_at.slice(0, 10) <= dag && (t.kind === "interval"
+    const moet = aqMoet(dag, aq, taken);
+    return op.length && moet.every(t => op.some(c => c.task_id === t.id)) ? laatste(op) : null;
+  }
+  // Wat staat er in de aquarium-app op die dag?
+  function aqMoet(dag, aq, taken) {
+    return taken.filter(t => t.created_at.slice(0, 10) <= dag && (t.kind === "interval"
       ? (t.due_override || t.due_date || "9999") <= dag || aq.some(c => c.task_id === t.id && c.done_on > dag && (c.prev_override || c.prev_due || "9999") <= dag)   // stond die dag nog open
       : (t.days || []).includes(dow(dag))));
-    return op.length && moet.every(t => op.some(c => c.task_id === t.id)) ? laatste(op) : null;
   }
   function pack(settings, pictos, items, done, moods, days, aq, log, taken = []) {
     const set = new Set(), info = {};   // info: wanneer en door wie afgevinkt (bij twee keer telt de eerste)
@@ -114,7 +119,7 @@
       if (c && i.aq_task.startsWith("zelf:")) roep[i.id + "|" + d] = 1;
       else if (c) { klaar(i.id + "|" + d, c.done_at, c.done_by_name); auto[i.id + "|" + d] = 1; }
     }
-    return { settings, pictos, items, done: set, info, auto, roep, log, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+    return { settings, pictos, items, done: set, info, auto, roep, log, aqDag: today(), aqOpen: aqMoet(today(), aq, taken).filter(t => !aq.some(c => c.task_id === t.id && c.done_on === today())).map(t => ({ id: t.id, title: t.title })), moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 
   // ---------- Gegevens: voorbeeld ----------
