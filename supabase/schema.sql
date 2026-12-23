@@ -146,3 +146,51 @@ do $$ declare t text; begin
     end if;
   end loop;
 end $$;
+
+-- Beheer: iets op het bord verslepen naar een ander dagdeel of een andere dag.
+-- p_mode: 'keer' = alleen deze keer, 'dag' = voortaan op deze weekdag, 'alles' = alle dagen van deze magneet
+create or replace function pb_move(p_item uuid, p_day date, p_to date, p_part text, p_at time, p_mode text) returns void
+language plpgsql set search_path = public as $$
+declare it pb_items; nieuw uuid; wd int := extract(dow from p_day); wd2 int := extract(dow from p_to); delta int := p_to - p_day;
+begin
+  if not aq_is_admin() then raise exception 'Alleen beheer kan dit verplaatsen'; end if;
+  select * into it from pb_items where id = p_item for update;
+  if not found then raise exception 'Deze magneet bestaat niet meer'; end if;
+
+  if it.day is not null then
+    update pb_items set day = p_to, from_day = p_to, part = p_part, at = p_at where id = p_item;
+    if p_to > aq_today() then delete from pb_done where item_id = p_item;
+    else update pb_done set day = p_to where item_id = p_item; end if;
+
+  elsif p_mode = 'alles' or (p_mode = 'dag' and delta = 0 and cardinality(it.days) = 1) then
+    update pb_items set part = p_part, at = p_at where id = p_item;
+
+  elsif p_mode = 'keer' then
+    insert into pb_items (picto_id, note, part, at, day, from_day, tick, aq_task, sort)
+      values (it.picto_id, it.note, p_part, p_at, p_to, p_to, it.tick, it.aq_task, it.sort) returning id into nieuw;
+    update pb_items set skip = array_append(skip, p_day) where id = p_item;
+    if p_to > aq_today() then delete from pb_done where item_id = p_item and day = p_day;
+    else update pb_done set item_id = nieuw, day = p_to where item_id = p_item and day = p_day; end if;
+
+  elsif p_mode = 'dag' then
+    -- Wat al geweest is blijft staan zoals het was
+    if it.from_day <= p_day - 7 then
+      insert into pb_items (picto_id, note, part, at, days, from_day, until_day, skip, tick, aq_task, sort)
+        values (it.picto_id, it.note, it.part, it.at, array[wd], it.from_day, p_day - 1, it.skip, it.tick, it.aq_task, it.sort) returning id into nieuw;
+      update pb_done set item_id = nieuw where item_id = p_item and day < p_day and extract(dow from day) = wd;
+    end if;
+    if cardinality(it.days) = 1 then
+      nieuw := p_item;
+      update pb_items set days = array[wd2], part = p_part, at = p_at, from_day = p_to, skip = '{}', until_day = case when until_day < p_to then p_to else until_day end where id = p_item;
+    else
+      insert into pb_items (picto_id, note, part, at, days, from_day, until_day, skip, tick, aq_task, sort)
+        values (it.picto_id, it.note, p_part, p_at, array[wd2], p_to, case when it.until_day < p_to then p_to else it.until_day end, case when delta = 0 then it.skip else '{}' end, it.tick, it.aq_task, it.sort) returning id into nieuw;
+      update pb_items set days = array_remove(days, wd) where id = p_item;
+    end if;
+    delete from pb_done where item_id = p_item and day >= p_day and extract(dow from day) = wd and day + delta > aq_today();
+    update pb_done set item_id = nieuw, day = day + delta where item_id = p_item and day >= p_day and extract(dow from day) = wd;
+  else raise exception 'Onbekende keuze';
+  end if;
+end $$;
+revoke execute on function pb_move(uuid, date, date, text, time, text) from public, anon;
+grant execute on function pb_move(uuid, date, date, text, time, text) to authenticated;
