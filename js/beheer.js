@@ -43,6 +43,7 @@ const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest e
 function instellingen() {
   const s = S.settings;
   return `<div class="kopregel"><h2>Instellingen</h2></div><form id="setf"><div class="vlak"><div class="velden"><div><label for="i-n">Naam op het bord</label><input id="i-n" name="kid_name" maxlength="30" required value="${esc(s.kid_name)}"></div>${PB.PARTS.map(p => `<div><label for="i-${p.id}">${p.n} begint om</label><input id="i-${p.id}" name="${p.id}" type="time" required value="${PB.hm(s[p.id])}"></div>`).join("")}</div></div>
+  <div class="vlak"><h3>Maatjes</h3><p class="uit">De jongen en de robot boven het bord. Vul je een naam in, dan komt er een naambordje bij.</p><div class="velden"><div><label for="i-j">Naam van de jongen</label><input id="i-j" name="jongen" maxlength="20" value="${esc((s.texts || {}).jongen || "")}"></div><div><label for="i-r">Naam van de robot</label><input id="i-r" name="robot" maxlength="20" value="${esc((s.texts || {}).robot || "")}"></div></div></div>
   <div class="vlak"><h3>Teksten</h3><p class="uit">Schrijf {naam} op de plek waar de naam moet komen. Maak je een vak leeg, dan komt de standaardtekst terug.</p>${TX.map(([k, l, r]) => `<div style="margin-top:12px"><label for="t-${k}">${l}</label><textarea id="t-${k}" name="t-${k}" rows="${r}">${esc((s.texts || {})[k] || PB.TEXTS[k])}</textarea></div>`).join("")}</div><button class="btn">Bewaren</button> <button class="btn licht" type="button" data-do="uitloggen">Uitloggen</button><p class="uit" style="margin-top:12px">Uitloggen geldt op dit apparaat ook voor de aquarium-app.</p></form>`;
 }
 
@@ -153,6 +154,7 @@ document.addEventListener("submit", e => {
   if (e.target.id !== "setf") return; e.preventDefault(); const f = e.target;
   if (!(f.ochtend.value < f.middag.value && f.middag.value < f.avond.value)) return PB.toast("Zet de tijden op volgorde: ochtend, middag, avond.");
   const texts = Object.fromEntries(TX.map(([k]) => [k, f["t-" + k].value.trim()]).filter(([k, v]) => v && v !== PB.TEXTS[k]));
+  for (const k of ["jongen", "robot"]) if (f[k].value.trim()) texts[k] = f[k].value.trim();
   doe(() => PB.db.save("settings", { kid_name: f.kid_name.value.trim() || "kanjer", ochtend: f.ochtend.value, middag: f.middag.value, avond: f.avond.value, texts }, { id: 1 }));
 });
 function route() { const t = location.hash.slice(1); tab = ["week", "magneten", "terugblik", "instellingen"].includes(t) ? t : "week"; }

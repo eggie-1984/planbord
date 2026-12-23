@@ -94,6 +94,9 @@ function render() {
 function zeg() {
   const t = PB.today(), v = volgende(), alles = PB.itemsOn(S, t).filter(i => i.tick);
   $("#hoi").textContent = `Hoi ${S.settings.kid_name}! Het is ${PB.DAYS[PB.dow(t)]}${PB.nowPart(S)}.`;
+  const nm = ["jongen", "robot"].map(k => (S.settings.texts || {})[k] || "");
+  $("#namen").hidden = !nm.some(Boolean); $("#namen").innerHTML = nm.map(n => n ? `<b>${PB.esc(n)}</b>` : "<span></span>").join("");
+  PBScene.vooruit(alles.map(i => PB.picto(S, i)?.scene));
   const idx = id => PB.PARTS.findIndex(p => p.id === id), nu = idx(PB.nowPart(S));
   const stuk = (it, i) => { const p = PB.picto(S, it), k = idx(it.part); return `<button data-ga="${it.id}">${k < nu ? "Nog open:" : k > nu || i ? "Straks:" : "Nu:"} ${p ? PBPic.inner(p) : ""}<b>${PB.esc(PB.label(S, it))}</b></button>`; };
   $("#nu").innerHTML = v.length ? v.slice(0, 2).map(stuk).join("") : `<span>${alles.length ? PB.esc(PB.text(S, "alles")) : "Vandaag hoef je niks af te vinken."}</span>`;
@@ -104,9 +107,8 @@ function lucht(deel) {
     ? `<path d="M905 34a38 38 0 1 0 40 50 34 34 0 0 1-40-50z" fill="#ffe9a8"/>` + [[80, 40], [190, 90], [300, 30], [420, 70], [530, 28], [640, 96], [700, 40], [780, 80], [980, 130], [850, 130]].map(([x, y], i) => `<circle class="ster" style="animation-delay:-${i * .5}s" cx="${x}" cy="${y}" r="${2 + i % 3}" fill="#fff"/>`).join("")
     : `<circle cx="${deel === "ochtend" ? 900 : 930}" cy="${deel === "ochtend" ? 160 : 60}" r="44" fill="#ffd34d"/><path d="M640 70q0-24 28-24 10-26 40-16 34-2 28 40z" fill="#fff" opacity=".85"/>`;
 }
-$("#bowl").innerHTML = `<svg viewBox="0 0 200 180"><ellipse cx="100" cy="172" rx="62" ry="7" fill="#1b2a38" opacity=".25"/><path d="M48 34C4 62 4 138 56 170h88c52-32 52-108 8-136z" fill="#dff3fa" opacity=".75"/><path d="M27 66C6 104 20 148 56 170h88c36-22 50-66 29-104-30 9-44-8-73 0s-44 8-73 0z" fill="#48b2d6"/><path d="M34 148q66-14 132 0-8 13-22 22H56q-14-9-22-22z" fill="#f0cf94"/><path d="M150 152q-10-26 3-54 9 26-3 54zM140 154q-10-16-3-34 8 18 3 34z" fill="#3b9d63"/><g transform="translate(94 106)"><g class="zwem"><g transform="scale(.42)">${PBScene.fish()}</g></g></g><g fill="#fff" opacity=".7"><circle class="bel" cx="138" cy="122" r="3.5"/><circle class="bel" style="animation-delay:-1.7s" cx="130" cy="126" r="2.5"/></g><ellipse cx="100" cy="34" rx="53" ry="8" fill="none" stroke="#fff" stroke-width="5"/><path d="M36 74q-10 26 0 50" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".8"/></svg>`;
-function kunstje() { const b = $("#bowl"); b.classList.remove("blij"); void b.offsetWidth; b.classList.add("blij"); setTimeout(() => b.classList.remove("blij"), 1150); }
-$("#bowl").onclick = () => { kunstje(); toon([600, 0, .1], [900, .1, .12]); };
+const maatjes = PBScene.duo($("#maatjes"));
+$("#maatjes").onclick = () => { maatjes[Math.random() < .5 ? "zwaai" : "duim"](); toon([600, 0, .1], [900, .1, .12]); };
 
 // ---------- Magneten verschuiven ----------
 const rust = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -130,7 +132,7 @@ async function schuif(b) {
     setTimeout(() => toon(...TING), 2900);
     await PBScene.play(p ? p.scene : "duim", { title: PB.compliment(S), sub: PB.label(S, it) + " is klaar." });
     if (!open && d === t) await PBScene.play("feest", { title: "Alles klaar!", sub: PB.text(S, "alles") });
-    kunstje();
+    maatjes.duim();
   } else PB.toast("Magneet teruggezet.");
   await klaarmet; busy = false; render();
   $(`.mag[data-id="${it.id}"][data-day="${d}"]`)?.focus({ preventScroll: true });
