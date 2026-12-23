@@ -11,7 +11,9 @@
     scouting: { n: "Scouting", seq: stap, fx: "vonk" }, tanden: { n: "Tanden poetsen", seq: om }, aankleden: { n: "Aankleden", seq: stap },
     eten: { n: "Eten", seq: stap }, slapen: { n: "Slapen", seq: stap, fx: "zzz" }, school: { n: "School", seq: om },
     feest: { n: "Feest", seq: [[1, .7], [2, .5], [3, .45], [2, .45], [3, .9]], fx: "conf" }, opruimen: { n: "Opruimen", seq: stap },
-    buiten: { n: "Buiten spelen", seq: [[1, .8], [2, .9], [3, 1.3]] }, samen: { n: "Bezoek", vel: "bezoek", seq: stap, duim: 3.7 }, vissen: { n: "Vissen voeren", seq: stap }, garnalen: { n: "Garnalen voeren", vel: "vissen", seq: stap },
+    buiten: { n: "Buiten spelen", seq: [[1, .8], [2, .9], [3, 1.3]] }, samen: { n: "Bezoek", vel: "bezoek", seq: stap, duim: 3.7 }, vissen: { n: "Vissen voeren", seq: stap }, garnalen: { n: "Garnalen voeren", seq: stap },
+    bed: { n: "Bed opmaken", seq: stap, duim: 6.3 }, logeren: { n: "Logeren", seq: stap }, wieltjes: { n: "Wieltjesdag", seq: stap },
+    stacaravan: { n: "Stacaravan", seq: stap }, vakantie: { n: "Op vakantie", seq: stap }, hengelen: { n: "Vissen met een hengel", seq: stap, duim: 6.1 },
     geen: { n: "Geen, alleen een geheugensteuntje", vel: "duim", seq: [[1, .8], [2, .9], [3, 1.3]] }
   };
   const url = sc => `maatjes/${sc}.webp`, vel = k => url(SC[k].vel || k);
