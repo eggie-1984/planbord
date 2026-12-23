@@ -28,6 +28,7 @@
     vraagdag: "Hoe was je hele dag?",
     noteer: "Iets erbij schrijven",
     verhaal: "Wat wil je kwijt over deze dag?",
+    terugzet: "Wil je deze magneet terugzetten?",
     meelezen: "Wie jou helpt, kan dit ook lezen.",
     herinner: "Hoi {naam}! Er staat nog iets op je planbord.",      // zelfde standaardtekst als in pb_send_reminder
     belknop: "Zal ik je helpen onthouden wat je nog moet doen?",

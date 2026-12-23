@@ -77,8 +77,11 @@ function volgende() {
 }
 // Weekweergave: het gezichtje van de hele dag staat bij de datum, dat van een dagdeel in dat dagdeel
 function mini(d, deel, tekst) {
-  const k = view === "week" && S.moods[d + "|" + deel]; if (!k) return "";
-  return `<div class="minimood">${tekst ? `<span>${tekst}</span>` : ""}${PBPic.mood(k)}<b>${PBPic.MOODS[k].n}</b></div>`;
+  if (view !== "week") return "";
+  const k = S.moods[d + "|" + deel], n = S.notes?.[d + "|" + deel]; if (!k && !n) return "";
+  const in_ = `${tekst ? `<span>${tekst}</span>` : ""}${k ? PBPic.mood(k) : ""}<b>${k ? PBPic.MOODS[k].n : "Tekst"}</b>`;
+  // Schreef hij er iets bij, dan is het een knop met een potloodje die de tekst laat zien
+  return n ? `<button class="minimood" data-lees="${deel}" data-dag="${d}" aria-haspopup="dialog">${in_}<svg class="pen" viewBox="0 0 24 24" role="img" aria-label="Lees wat je schreef"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button>` : `<div class="minimood">${in_}</div>`;
 }
 function kop(d) {
   const t = d === PB.today();
@@ -163,12 +166,21 @@ function aqRest(it, d) {
   return (S.aqOpen || []).filter(x => wat === "alles" || x.id === wat);
 }
 // Herinnering: hij mag de magneet toch op klaar zetten, want soms gaat iets niet
-function herinner(rest) {
+const herinner = rest => venster(PB.text(S, "aqrest"), `<ul>${rest.map(x => `<li>${PB.esc(x.title)}</li>`).join("")}</ul><a class="btn" href="../aquarium/">Naar het aquarium</a><button class="btn licht" type="button" value="toch">Toch op klaar zetten</button><button class="btn licht" type="button" value="">Nog niet</button>`);
+// Terugzetten gebeurt soms per ongeluk bij het scrollen, dus eerst vragen
+const terugVraag = it => venster(PB.text(S, "terugzet"), `<ul><li>${PB.esc(PB.label(S, it))}</li></ul><button class="btn" type="button" value="">Nee, laat staan</button><button class="btn licht" type="button" value="terug">Ja, zet terug</button>`);
+function leesTekst(d, deel) {
+  const m = S.moods[d + "|" + deel], n = S.notes?.[d + "|" + deel]; if (!n) return;
+  return venster(`${PB.dayName(d)}, ${PB.GEVOEL.find(p => p.id === deel).n.toLowerCase()}`, `${m ? `<div class="leesmood">${PBPic.mood(m)}<b>${PBPic.MOODS[m].n}</b></div>` : ""}<p class="stift leestekst">${PB.esc(n.note)}</p><small>${PB.wanneer(n.set_at)}</small><button class="btn" type="button" value="">Sluiten</button>`);
+}
+// Venster met knoppen: geeft de waarde van de gekozen knop, of "" als hij het wegklikt
+function venster(kop, html) {
   return new Promise(klaar => {
     const el = document.createElement("dialog"); el.className = "herinner"; el.setAttribute("aria-labelledby", "hTekst");
-    el.innerHTML = `<h2 id="hTekst">${PB.esc(PB.text(S, "aqrest"))}</h2><ul>${rest.map(x => `<li>${PB.esc(x.title)}</li>`).join("")}</ul><a class="btn" href="../aquarium/">Naar het aquarium</a><button class="btn licht" type="button" value="toch">Toch op klaar zetten</button><button class="btn licht" type="button" value="">Nog niet</button>`;
-    el.onclick = e => { const k = e.target.closest("button"); if (k) el.close(k.value); };
-    el.onclose = () => { const v = el.returnValue === "toch"; el.remove(); klaar(v); };
+    el.innerHTML = `<h2 id="hTekst">${PB.esc(kop)}</h2>${html}`;
+    const weg = v => { el.close(); el.remove(); klaar(v); };      // meteen weg, niet wachten op het sluitbericht van de browser
+    el.onclick = e => { const k = e.target.closest("button"); if (k) weg(k.value); };
+    el.oncancel = e => { e.preventDefault(); weg(""); };
     document.body.append(el); el.showModal();
   });
 }
@@ -182,6 +194,10 @@ async function schuif(b) {
   if (S.auto?.[it.id + "|" + d]) {     // klaar gezet door de aquarium-app: hier terugzetten zou meteen terugspringen
     b.style.transform = ""; b.classList.add("schud"); setTimeout(() => b.classList.remove("schud"), 450);
     PB.toast("Dit is klaar in de aquarium-app. Daar kun je het ook weer terugzetten."); return;
+  }
+  if (PB.isDone(S, it, d)) {
+    b.style.transform = ""; busy = true; const terug = await terugVraag(it); busy = false;
+    if (!terug) { inhalen(); b.focus({ preventScroll: true }); return; }
   }
   const rest = aqRest(it, d);
   if (rest.length) {
@@ -241,6 +257,7 @@ function laatLos(e, stop) {
 addEventListener("pointerup", e => laatLos(e)); addEventListener("pointercancel", e => laatLos(e, true));
 kast.addEventListener("click", e => {
   const b = e.target.closest("button.mag"), o = e.target.closest("[data-open]"), m = e.target.closest("[data-mood]"), n = e.target.closest("[data-noteer]");
+  const lt = e.target.closest("[data-lees]"); if (lt) leesTekst(lt.dataset.dag, lt.dataset.lees);
   if (n) schrijf(day, n.closest("[data-gevoel]").dataset.gevoel, n.closest("[data-gevoel]").querySelector("h2").textContent);
   const vh = e.target.closest("[data-verhaal]"); if (vh) schrijf(vh.dataset.verhaal, "dagboek", PB.text(S, "verhaal"));
   if (e.target.closest("[data-eerder]")) { boekDagen += 28; load(); }
