@@ -30,14 +30,21 @@ function week() {
 function magneten() {
   return `<div class="kopregel"><h2>Magneten</h2><button class="btn" data-do="magneet">Nieuwe magneet</button></div><p class="uit">Tik op een magneet om de naam, het plaatje of de animatie te veranderen. Je kunt ook een foto gebruiken, bijvoorbeeld van iemand die op bezoek komt.</p><div class="raster">${S.pictos.filter(p => p.active).map(p => `<button class="kaart" data-picto="${p.id}">${pic(p)}${esc(p.name)}<small>Animatie: ${esc((PBScene.SC[p.scene] || PBScene.SC.duim).n)}</small></button>`).join("")}</div>`;
 }
+// Hoe laat afgevinkt: "14:05", met de datum erbij als het op een andere dag was
+function tijd(i, d) {
+  const x = S.info[i.id + "|" + d]; if (!x) return "";
+  const t = new Date(x.at), dag = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  return (dag === d ? "" : PB.nice(dag) + " ") + t.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+}
+const wie = (i, d) => { const x = S.info[i.id + "|" + d]; return x && x.by && x.by !== S.settings.kid_name ? ` <span class="door">door ${esc(x.by)}</span>` : ""; };
 function terugblik() {
   let r = "";
   for (let d = PB.today(); d >= span[0]; d = PB.addDays(d, -1)) {
     const l = PB.itemsOn(S, d).filter(i => i.tick), k = l.filter(i => PB.isDone(S, i, d)), o = l.filter(i => !PB.isDone(S, i, d));
     if (!l.length && !S.moods[d]) continue;
-    r += `<tr><td><b>${PB.dayName(d)}</b><br>${PB.nice(d)}</td><td>${S.moods[d] ? PBPic.mood(S.moods[d]) + PBPic.MOODS[S.moods[d]].n : "Niet gekozen"}</td><td>${k.length} van ${l.length}</td><td>${o.map(i => esc(PB.label(S, i))).join(", ") || "Alles klaar"}</td></tr>`;
+    r += `<tr><td><b>${PB.dayName(d)}</b><br>${PB.nice(d)}</td><td>${S.moods[d] ? PBPic.mood(S.moods[d]) + PBPic.MOODS[S.moods[d]].n : "Niet gekozen"}</td><td>${k.length} van ${l.length}</td><td>${k.sort((a, b) => ((S.info[a.id + "|" + d] || {}).at || "").localeCompare((S.info[b.id + "|" + d] || {}).at || "")).map(i => `<div class="af"><b>${tijd(i, d) || "?"}</b> <span>${esc(PB.label(S, i))}${wie(i, d)}</span></div>`).join("") || (d === PB.today() ? "Nog niets" : "Niets")}</td><td>${o.map(i => esc(PB.label(S, i))).join(", ") || "Alles klaar"}</td></tr>`;
   }
-  return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
+  return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Afgevinkt om</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
 }
 const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["vraag", "Vraag bij de stemmingsmagneten", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
 function instellingen() {
@@ -51,7 +58,7 @@ function instellingen() {
 const AQ = { vissen: "vis", garnalen: "garnalen" };   // animatie -> taak in de aquarium-app
 function itemForm(i, d) {
   const nieuw = !i.id, elke = !!i.days;
-  frm.innerHTML = `<h2>${nieuw ? "Toevoegen" : "Aanpassen"}</h2>
+  frm.innerHTML = `<h2>${nieuw ? "Toevoegen" : "Aanpassen"}</h2>${!nieuw && tijd(i, d) ? `<p class="af"><b>✓ Afgevinkt om ${tijd(i, d)}</b>${wie(i, d)}</p>` : ""}
   <div class="blok"><span class="lab" id="lpk">Magneet</span><fieldset class="pk" aria-labelledby="lpk"><label><input type="radio" name="picto" value="" ${i.picto_id ? "" : "checked"}><span class="emo">✏️</span>Alleen tekst</label>${S.pictos.filter(p => p.active || p.id === i.picto_id).map(p => `<label><input type="radio" name="picto" value="${p.id}" ${p.id === i.picto_id ? "checked" : ""}>${pic(p)}${esc(p.name)}</label>`).join("")}</fieldset></div>
   <div class="blok"><label for="f-note">Tekst erbij, zoals met stift</label><input id="f-note" name="note" maxlength="80" value="${esc(i.note)}"></div>
   <div class="blok velden"><div><label for="f-part">Dagdeel</label><select id="f-part" name="part">${PB.PARTS.map(p => `<option value="${p.id}" ${p.id === i.part ? "selected" : ""}>${p.n}</option>`).join("")}</select></div><div><label for="f-at">Tijd (mag leeg)</label><input id="f-at" name="at" type="time" value="${PB.hm(i.at)}"></div></div>

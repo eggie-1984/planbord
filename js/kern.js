@@ -66,10 +66,10 @@
         sb.from("pb_settings").select("*").eq("id", 1).single(),
         sb.from("pb_pictos").select("*").order("sort").order("name"),
         sb.from("pb_items").select("*").or(`day.is.null,and(day.gte.${from},day.lte.${to})`),
-        sb.from("pb_done").select("item_id,day").gte("day", from).lte("day", to),
+        sb.from("pb_done").select("item_id,day,done_at,done_by").gte("day", from).lte("day", to),
         sb.from("pb_moods").select("day,mood").gte("day", from).lte("day", to),
         sb.from("pb_days").select("*").gte("day", from).lte("day", to),
-        sb.from("aq_completions").select("task_id,done_on").gte("done_on", from).lte("done_on", to)
+        sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name").gte("done_on", from).lte("done_on", to)
       ])).map(ok);
       return pack(st, pi, it, dn, mo, da, aq);
     },
@@ -82,9 +82,11 @@
     del: async (table, match) => ok(await sb.from("pb_" + table).delete().match(match))
   };
   function pack(settings, pictos, items, done, moods, days, aq) {
-    const set = new Set(done.map(d => d.item_id + "|" + d.day));
-    for (const i of items) if (i.aq_task) for (const c of aq) if (c.task_id === i.aq_task) set.add(i.id + "|" + c.done_on);
-    return { settings, pictos, items, done: set, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+    const set = new Set(), info = {};   // info: wanneer en door wie afgevinkt (bij twee keer telt de eerste)
+    const klaar = (k, at, by) => { set.add(k); if (at && (!info[k] || at < info[k].at)) info[k] = { at, by }; };
+    for (const d of done) klaar(d.item_id + "|" + d.day, d.done_at, d.done_by);
+    for (const i of items) if (i.aq_task) for (const c of aq) if (c.task_id === i.aq_task) klaar(i.id + "|" + c.done_on, c.done_at, c.done_by_name);
+    return { settings, pictos, items, done: set, info, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 
   // ---------- Gegevens: voorbeeld ----------
@@ -106,7 +108,7 @@
     return {
       me: async () => ({ name: "Voorbeeld", beheer: true, mag: true }), login: async () => {}, logout: async () => { localStorage.removeItem(K); },
       load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, []); },
-      toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day }); put(); },
+      toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
       mood: async (day, mood) => { D.moods = D.moods.filter(x => x.day !== day); if (mood) D.moods.push({ day, mood }); put(); },
       async save(t, row, match) {
         if (t === "settings") Object.assign(D.settings, row);
