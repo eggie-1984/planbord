@@ -74,9 +74,14 @@ function volgende() {
   if (eerst.length) return [...eerst, ...open.filter(i => !eerst.includes(i))];
   return [...open.filter(i => idx(i) === nu), ...open.filter(i => idx(i) > nu), ...open.filter(i => idx(i) < nu)];
 }
+// Weekweergave: het gezichtje van de hele dag staat bij de datum, dat van een dagdeel in dat dagdeel
+function mini(d, deel, tekst) {
+  const k = view === "week" && S.moods[d + "|" + deel]; if (!k) return "";
+  return `<div class="minimood">${tekst ? `<span>${tekst}</span>` : ""}${PBPic.mood(k)}<b>${PBPic.MOODS[k].n}</b></div>`;
+}
 function kop(d) {
-  const t = d === PB.today(), m = PB.GEVOEL.filter(p => S.moods[d + "|" + p.id]);
-  return `<div class="kop${t ? " vandaag" : ""}" data-kop="${d}">${S.titles[d] ? `<div class="stift">${PB.esc(S.titles[d])}</div>` : ""}<div>${view === "week" ? `<button class="naam" data-open="${d}">${PB.dayName(d)}</button>` : `<h2 class="naam">${PB.dayName(d)}</h2>`}<div class="datum">${t && view === "dag" ? "Vandaag, " : ""}${PB.nice(d)}</div></div>${view === "week" && m.length ? `<div class="minimood">${m.map(p => { const k = S.moods[d + "|" + p.id]; return `<span role="img" aria-label="${p.n}: ${PBPic.MOODS[k].n}" title="${p.n}: ${PBPic.MOODS[k].n}">${PBPic.mood(k)}</span>`; }).join("")}</div>` : ""}<div class="kv">${X}${V}</div></div>`;
+  const t = d === PB.today();
+  return `<div class="kop${t ? " vandaag" : ""}" data-kop="${d}">${S.titles[d] ? `<div class="stift">${PB.esc(S.titles[d])}</div>` : ""}<div>${view === "week" ? `<button class="naam" data-open="${d}">${PB.dayName(d)}</button>` : `<h2 class="naam">${PB.dayName(d)}</h2>`}<div class="datum">${t && view === "dag" ? "Vandaag, " : ""}${PB.nice(d)}</div></div>${mini(d, "dag", "Dag:")}<div class="kv">${X}${V}</div></div>`;
 }
 // De drie gezichtjes onder een dagdeel. Een dagdeel dat nog moet komen kan hij nog niet kiezen.
 function gevoel(d, p, i) {
@@ -96,7 +101,7 @@ function render() {
   PB.PARTS.forEach((p, i) => {
     h += `${i ? '<div class="bloem"></div>' : ""}<div class="zij${p.id === deel && dagen.includes(t) ? " nu-deel" : ""}"><span>${p.n}</span></div>` + dagen.map((d, j) => {
       const l = PB.itemsOn(S, d, p.id);
-      return `<div class="cel${j ? "" : " eerst"}${d === t && p.id === deel ? " nu-vak" : ""}">${l.map(it => magneet(it, d)).join("") || (view === "dag" ? '<div class="leeg">Vrij</div>' : "")}</div>`;
+      return `<div class="cel${j ? "" : " eerst"}${d === t && p.id === deel ? " nu-vak" : ""}">${l.map(it => magneet(it, d)).join("") || (view === "dag" ? '<div class="leeg">Vrij</div>' : "")}${mini(d, p.id)}</div>`;
     }).join("");
     if (view === "dag") h += gevoel(day, p, i);
   });
