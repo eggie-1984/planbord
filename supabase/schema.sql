@@ -145,3 +145,12 @@ select * from (values
   ('Slapen','slapen','slapen',10), ('Opruimen','opruimen','opruimen',11), ('Buiten spelen','buiten','buiten',12),
   ('Gamen','gamen','duim',13), ('Bezoek','bezoek','samen',14), ('Op pad','auto','duim',15), ('Feest','feest','feest',16)
 ) v(name, art, scene, sort) where not exists (select 1 from pb_pictos);
+
+-- Live meekijken: een verplaatsing is meteen op alle apparaten te zien
+do $$ declare t text; begin
+  foreach t in array array['pb_settings','pb_pictos','pb_items','pb_done','pb_moods','pb_days','aq_completions'] loop
+    if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
