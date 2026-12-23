@@ -1,5 +1,5 @@
 {
-  "name": "Mijn planbord", "short_name": "Planbord", "id": "./index.html", "start_url": "./index.html", "scope": "./", "display": "standalone",
+  "name": "Mijn planbord", "short_name": "Planbord", "id": "/planbord/index.html", "start_url": "./index.html", "scope": "./", "display": "standalone",
   "background_color": "#6d7762", "theme_color": "#6d7762", "lang": "nl",
   "icons": [
     { "src": "icons/bord-192.png", "sizes": "192x192", "type": "image/png" },
