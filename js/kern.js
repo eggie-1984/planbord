@@ -85,7 +85,8 @@
     const set = new Set(), info = {};   // info: wanneer en door wie afgevinkt (bij twee keer telt de eerste)
     const klaar = (k, at, by) => { set.add(k); if (at && (!info[k] || at < info[k].at)) info[k] = { at, by }; };
     for (const d of done) klaar(d.item_id + "|" + d.day, d.done_at, d.done_by);
-    for (const i of items) if (i.aq_task) for (const c of aq) if (c.task_id === i.aq_task) klaar(i.id + "|" + c.done_on, c.done_at, c.done_by_name);
+    // "zie:" = alleen meekijken: klaar in het aquarium is ook klaar op het bord, maar niet andersom
+    for (const i of items) if (i.aq_task) for (const c of aq) if (c.task_id === i.aq_task.replace("zie:", "")) klaar(i.id + "|" + c.done_on, c.done_at, c.done_by_name);
     return { settings, pictos, items, done: set, info, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 

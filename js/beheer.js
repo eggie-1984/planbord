@@ -55,7 +55,7 @@ function instellingen() {
 }
 
 // ---------- Venster: iets op het bord ----------
-const AQ = { vissen: "vis", garnalen: "garnalen" };   // animatie -> taak in de aquarium-app
+const AQ = { vissen: "vis", garnalen: "garnalen", kijken: "zie:kijken" };   // animatie -> taak in de aquarium-app
 function itemForm(i, d) {
   const nieuw = !i.id, elke = !!i.days;
   frm.innerHTML = `<h2>${nieuw ? "Toevoegen" : "Aanpassen"}</h2>${!nieuw && tijd(i, d) ? `<p class="af"><b>✓ Afgevinkt om ${tijd(i, d)}</b>${wie(i, d)}</p>` : ""}
@@ -65,13 +65,14 @@ function itemForm(i, d) {
   <div class="blok"><label for="f-rep">Wanneer</label><select id="f-rep" name="rep"><option value="een">Eén keer</option><option value="elke" ${elke ? "selected" : ""}>Elke week</option></select></div>
   <div class="blok" data-een><label for="f-day">Datum</label><input id="f-day" name="day" type="date" value="${i.day || d}"></div>
   <div class="blok" data-elke><div class="wd">${WD.map(n => `<label><input type="checkbox" name="wd" value="${n}" ${(i.days || [PB.dow(d)]).includes(n) ? "checked" : ""}>${kort(n)}</label>`).join("")}</div><div class="velden" style="margin-top:12px"><div><label for="f-from">Vanaf</label><input id="f-from" name="from" type="date" value="${elke ? i.from_day : d}"></div><div><label for="f-tot">Tot en met (mag leeg)</label><input id="f-tot" name="until" type="date" value="${i.until_day || ""}"></div></div></div>
-  <div class="blok"><label class="vink"><input type="checkbox" name="tick" ${i.tick ? "checked" : ""}>${esc(S.settings.kid_name)} kan dit afvinken</label><label class="vink" data-aq><input type="checkbox" name="aq" ${i.aq_task || nieuw ? "checked" : ""}>Ook afvinken in de aquarium-app</label></div>
+  <div class="blok"><label class="vink"><input type="checkbox" name="tick" ${i.tick ? "checked" : ""}>${esc(S.settings.kid_name)} kan dit afvinken</label><label class="vink" data-aq><input type="checkbox" name="aq" ${i.aq_task || nieuw ? "checked" : ""}><span data-aqt>Ook afvinken in de aquarium-app</span></label></div>
   <p class="err" role="alert"></p>
   <div class="knoppen"><button class="btn" value="ok">Bewaren</button><button class="btn licht" value="nee" type="button" data-sluit>Annuleren</button>${nieuw ? "" : elke ? `<button class="btn weg" type="button" data-weg="dag">Alleen ${PB.DAYS[PB.dow(d)]} ${PB.nice(d)} weghalen</button><button class="btn weg" type="button" data-weg="stop">Stoppen vanaf deze dag</button>` : `<button class="btn weg" type="button" data-weg="los">Weghalen</button>`}</div>`;
   const toon = () => {
     const e = frm.rep.value === "elke", p = S.pictos.find(x => x.id === frm.picto.value);
     frm.querySelector("[data-een]").hidden = e; frm.querySelector("[data-elke]").hidden = !e;
     frm.querySelector("[data-aq]").hidden = !(p && AQ[p.scene] && frm.tick.checked);
+    frm.querySelector("[data-aqt]").textContent = p && p.scene === "kijken" ? "Vanzelf klaar als hij in de aquarium-app geteld heeft" : "Ook afvinken in de aquarium-app";
   };
   toon();
   // Een geheugensteuntje (animatie "Geen") hoeft niet afgevinkt te worden
