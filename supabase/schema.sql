@@ -230,3 +230,44 @@ do $$ begin
     alter publication supabase_realtime add table public.pb_notes;
   end if;
 end $$;
+
+-- Meekijkers: zien het planbord in beheer, maar kunnen niets veranderen en komen niet in het aquarium.
+-- Toevoegen en verwijderen gaat via Instellingen in beheer (Edge Function pb-viewers in Supabase).
+create table if not exists pb_viewers (
+  email text primary key check (email = lower(email)),
+  name text not null check (length(name) between 1 and 40),
+  own_account boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table pb_viewers enable row level security;
+revoke all on pb_viewers from anon, authenticated;
+create or replace function pb_viewer() returns text
+language sql stable security definer set search_path = public as $$
+  select name from pb_viewers where email = aq_email() and aq_email() <> ''
+$$;
+create or replace function pb_sees() returns boolean
+language sql stable security definer set search_path = public as $$
+  select pb_may() or pb_viewer() is not null
+$$;
+do $$ declare t text; begin
+  foreach t in array array['pb_settings','pb_pictos','pb_items','pb_done','pb_moods','pb_days','pb_notes'] loop
+    execute format('drop policy if exists "lezen" on %I', t);
+    execute format('create policy "lezen" on %I for select to authenticated using (pb_sees())', t);
+  end loop;
+end $$;
+drop policy if exists "beheer leest" on pb_mood_log;
+create policy "beheer leest" on pb_mood_log for select to authenticated using (aq_is_admin() or pb_viewer() is not null);
+create or replace function pb_aq_done(p_from date, p_to date)
+returns table(task_id text, done_on date, done_at timestamptz, done_by_name text, prev_due date, prev_override date)
+language sql stable security definer set search_path = public as $$
+  select c.task_id::text, c.done_on, c.done_at, c.done_by_name, c.prev_due, c.prev_override
+  from aq_completions c where pb_sees() and c.done_on between p_from and p_to
+$$;
+create or replace function pb_aq_tasks()
+returns table(id text, title text, kind text, days int[], due_date date, due_override date, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select t.id::text, t.title, t.kind::text, t.days::int[], t.due_date, t.due_override, t.created_at
+  from aq_tasks t where pb_sees() and t.active
+$$;
+revoke execute on function pb_viewer(), pb_sees(), pb_aq_done(date,date), pb_aq_tasks() from public, anon;
+grant execute on function pb_viewer(), pb_sees(), pb_aq_done(date,date), pb_aq_tasks() to authenticated;
