@@ -82,21 +82,36 @@ async function haalKijkers() {
   let h; try { kijkers = (await PB.db.kijkers({ action: "list" })).viewers; h = kijkLijst(); } catch (e) { h = `<p>De meekijkers laden lukte niet: ${esc(e.message)}</p>`; }
   if ($("#kijkers")) $("#kijkers").innerHTML = h;
 }
+// Bericht met de link en de inloggegevens. Het wachtwoord wordt nergens bewaard, dus dat staat er alleen direct na het instellen in.
+function deelForm(naam, mail, ww) {
+  const link = new URL("beheer.html", location.href.split(/[?#]/)[0]).href;
+  frm.innerHTML = `<h2>Doorsturen naar ${esc(naam)}</h2><p class="uit">${ww ? "Stuur het nu door, want het wachtwoord is later niet meer te zien." : "Het wachtwoord staat er niet in. Is het kwijt, stel dan een nieuw in bij Aanpassen."} Je kunt de tekst nog veranderen.</p>
+  <label for="k-b">Bericht</label><textarea id="k-b" name="bericht" rows="10">${esc(`Hoi ${naam},\n\nHier kun je meekijken op het planbord van ${S.settings.kid_name}:\n${link}\n\nE-mail: ${mail}${ww ? `\nWachtwoord: ${ww}` : ""}\n\nJe ziet de week, het dagboek en de terugblik.`)}</textarea>
+  <div class="knoppen"><button class="btn wa" type="button" data-wa>Stuur via WhatsApp</button><button class="btn licht" type="button" data-kopie>Kopiëren</button><button class="btn licht" type="button" data-sluit>Klaar</button></div>`;
+  frm.onchange = null; frm.onsubmit = e => e.preventDefault();
+  frm.onclick = async e => {
+    if (e.target.closest("[data-wa]")) location.href = "whatsapp://send?text=" + encodeURIComponent(frm.bericht.value);      // opent de app zelf, het wachtwoord gaat niet via een website
+    if (e.target.closest("[data-kopie]")) try { await navigator.clipboard.writeText(frm.bericht.value); PB.toast("Gekopieerd."); } catch (x) { frm.bericht.select(); PB.toast("Kopieer de geselecteerde tekst zelf."); }
+  };
+  if (!dlg.open) dlg.showModal();
+}
 function kijkerForm(k) {
   frm.innerHTML = `<h2>${k ? "Meekijker aanpassen" : "Meekijker toevoegen"}</h2>
   <div class="blok"><label for="k-n">Naam</label><input id="k-n" name="naam" maxlength="40" required value="${esc(k?.name || "")}"></div>
   <div class="blok"><label for="k-m">E-mail</label><input id="k-m" name="mail" type="email" autocomplete="off" required ${k ? "readonly" : ""} value="${esc(k?.email || "")}"></div>
   <div class="blok"><label for="k-w">${k ? "Nieuw wachtwoord (leeg laten = niet veranderen)" : "Wachtwoord, minstens 8 tekens"}</label><input id="k-w" name="ww" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="8" ${k ? "" : "required"}></div>
-  <p class="err" role="alert"></p><div class="knoppen"><button class="btn">Bewaren</button><button class="btn licht" type="button" data-sluit>Annuleren</button>${k ? '<button class="btn weg" type="button" data-kweg>Verwijderen</button>' : ""}</div>`;
+  <p class="err" role="alert"></p><div class="knoppen"><button class="btn">Bewaren</button><button class="btn licht" type="button" data-sluit>Annuleren</button>${k ? '<button class="btn weg" type="button" data-kweg>Verwijderen</button>' : ""}</div>${k ? '<button class="btn licht" type="button" data-kdeel style="margin-top:10px">Link sturen</button>' : ""}`;
   const stuur = async (body, klaar) => {
     const b = [...frm.querySelectorAll("button")]; b.forEach(x => x.disabled = true); frm.querySelector(".err").textContent = "";
-    try { const a = await PB.db.kijkers(body); dlg.close(); PB.toast(a.existing ? "Bewaard. Dit account bestond al en houdt het eigen wachtwoord." : klaar); haalKijkers(); }
+    try { const a = await PB.db.kijkers(body); haalKijkers(); PB.toast(a.existing ? "Bewaard. Dit account bestond al en houdt het eigen wachtwoord." : klaar);
+      if (body.action === "save" && (!k || body.password)) return deelForm(body.name, body.email, a.existing ? "" : body.password);
+      dlg.close(); }
     catch (e) { frm.querySelector(".err").textContent = "Dat lukte niet: " + e.message; }
     b.forEach(x => x.disabled = false);
   };
   frm.onchange = null;
   frm.onsubmit = e => { e.preventDefault(); stuur({ action: "save", name: frm.naam.value.trim(), email: frm.mail.value.trim().toLowerCase(), password: frm.ww.value }, "Bewaard."); };
-  frm.onclick = e => { const b = e.target.closest("[data-kweg]"); if (b && zeker(b)) stuur({ action: "remove", email: k.email }, "Verwijderd. Meekijken kan niet meer."); };
+  frm.onclick = e => { if (e.target.closest("[data-kdeel]")) return deelForm(k.name, k.email, ""); const b = e.target.closest("[data-kweg]"); if (b && zeker(b)) stuur({ action: "remove", email: k.email }, "Verwijderd. Meekijken kan niet meer."); };
   dlg.showModal();
 }
 
