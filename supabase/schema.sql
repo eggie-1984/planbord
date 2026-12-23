@@ -36,7 +36,7 @@ create table if not exists pb_items (
   until_day date,
   skip      date[] not null default '{}',     -- losse dagen die overgeslagen worden
   tick      boolean not null default true,    -- kan afgevinkt worden
-  aq_task   text,                             -- gekoppelde taak in de aquarium-app
+  aq_task   text,                             -- 'zie:alles' of 'zie:<taak>': vanzelf klaar door de aquarium-app
   sort      int not null default 0,
   created_at timestamptz not null default now(),
   check (picto_id is not null or note is not null),
@@ -69,7 +69,7 @@ $$;
 -- Magneet verschuiven
 create or replace function pb_toggle(p_item uuid, p_day date, p_done boolean) returns void
 language plpgsql security definer set search_path = public as $$
-declare it pb_items; c record;
+declare it pb_items;
 begin
   if not pb_may() then raise exception 'Dit bord is niet van jou'; end if;
   if p_day > aq_today() then raise exception 'Deze dag is nog niet begonnen'; end if;
@@ -80,14 +80,6 @@ begin
     insert into pb_done (item_id, day, done_by) values (p_item, p_day, aq_my_name()) on conflict do nothing;
   else
     delete from pb_done where item_id = p_item and day = p_day;
-  end if;
-  -- Gekoppeld aan de aquarium-app? Dan daar vandaag ook afvinken of terugzetten
-  if it.aq_task is not null and p_day = aq_today() then
-    if p_done then
-      if exists (select 1 from aq_tasks where id = it.aq_task and active) then perform aq_complete(it.aq_task); end if;
-    else
-      for c in select id from aq_completions where task_id = it.aq_task and done_on = p_day loop perform aq_undo(c.id); end loop;
-    end if;
   end if;
 end $$;
 
