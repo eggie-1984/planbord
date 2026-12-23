@@ -74,3 +74,4 @@ dialog form{padding:20px}dialog .blok{margin-top:16px}
 .kijker{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);margin-bottom:8px}.kijker small{display:block;color:var(--soft);overflow-wrap:anywhere}
 .kijk .plus,.kijk [data-do=kopie],.kijk .dagkop button:not(.stift),.kijk nav [href="#magneten"],.kijk nav [href="#instellingen"],.kijk .kopregel+.uit{display:none}
 .kijk .chip,.kijk .dagkop button{cursor:default}.kijk .chip:hover{border-color:var(--line);background:#fff}
+.btn.wa{background:#0b7a4b}
