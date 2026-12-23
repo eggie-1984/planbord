@@ -108,3 +108,12 @@ button.mag:hover .schijf{transform:translateY(-3px) rotate(-3deg)}
 .gevoel .noteer svg{width:20px;height:20px;margin:0;border-radius:0;box-shadow:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;flex:none}.gevoel .noteer:hover svg{transform:none}
 .gevoel .noteer .stift{white-space:pre-line;font-size:21px}
 .herinner textarea{width:100%;box-sizing:border-box;font:400 18px/1.4 Nunito,sans-serif;padding:12px;border:1.5px solid #9fb0ba;border-radius:12px;resize:vertical}
+.gevoel:not(.heel){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 16px;padding:4px 10px}
+.gevoel:not(.heel) h2{font-size:16px;margin:0}
+.gevoel:not(.heel)>div{display:flex;gap:2px;justify-content:center}
+.gevoel:not(.heel) [data-mood]{min-width:54px;width:auto;padding:2px 4px;font-size:13px;line-height:1.2}
+.gevoel:not(.heel) [data-mood] svg{width:32px;height:32px;margin:5px auto 7px}
+.gevoel:not(.heel) [aria-pressed=true] svg{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--blauw)}
+.gevoel:not(.heel) p{margin:0;font-size:15px}
+.gevoel:not(.heel) .noteer{margin:2px 0;padding:4px 12px;font-size:15px}
+.gevoel:not(.heel) .noteer .stift{font-size:19px}

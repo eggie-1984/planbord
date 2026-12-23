@@ -71,3 +71,6 @@ dialog form{padding:20px}dialog .blok{margin-top:16px}
 .dagboek h3{margin-bottom:6px}.dagboek .uit{margin:12px 0 0}
 .db{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.dbg{width:40px;flex:none}.dbg svg{width:40px;height:40px;display:block}
 .db p{margin:4px 0 2px;white-space:pre-line;overflow-wrap:anywhere}.db small{color:var(--soft)}
+.kijker{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);margin-bottom:8px}.kijker small{display:block;color:var(--soft);overflow-wrap:anywhere}
+.kijk .plus,.kijk [data-do=kopie],.kijk .dagkop button:not(.stift),.kijk nav [href="#magneten"],.kijk nav [href="#instellingen"],.kijk .kopregel+.uit{display:none}
+.kijk .chip,.kijk .dagkop button{cursor:default}.kijk .chip:hover{border-color:var(--line);background:#fff}
