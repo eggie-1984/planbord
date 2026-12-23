@@ -71,17 +71,18 @@
       k.subscribe(s => { if (s === "SUBSCRIBED") straks(); });
     },
     async load(from, to) {
-      const [st, pi, it, dn, mo, da, aq, ml] = (await Promise.all([
+      const [st, pi, it, dn, mo, da, aq, ml, tk] = (await Promise.all([
         sb.from("pb_settings").select("*").eq("id", 1).single(),
         sb.from("pb_pictos").select("*").order("sort").order("name"),
         sb.from("pb_items").select("*").or(`day.is.null,and(day.gte.${from},day.lte.${to})`),
         sb.from("pb_done").select("item_id,day,done_at,done_by").gte("day", from).lte("day", to),
         sb.from("pb_moods").select("day,mood").gte("day", from).lte("day", to),
         sb.from("pb_days").select("*").gte("day", from).lte("day", to),
-        sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name").gte("done_on", from).lte("done_on", to),
-        sb.from("pb_mood_log").select("day,mood,set_at,set_by").gte("day", from).lte("day", to).order("set_at")   // alleen beheer krijgt hier iets terug
+        sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name,prev_due,prev_override").gte("done_on", from).lte("done_on", to),
+        sb.from("pb_mood_log").select("day,mood,set_at,set_by").gte("day", from).lte("day", to).order("set_at"),   // alleen beheer krijgt hier iets terug
+        sb.from("aq_tasks").select("id,kind,days,due_date,due_override,created_at").eq("active", true)
       ])).map(ok);
-      return pack(st, pi, it, dn, mo, da, aq, ml);
+      return pack(st, pi, it, dn, mo, da, aq, ml, tk);
     },
     toggle: async (item, day, on) => ok(await sb.rpc("pb_toggle", { p_item: item, p_day: day, p_done: on })),
     mood: async (day, mood) => ok(await sb.rpc("pb_mood", { p_day: day, p_mood: mood })),
@@ -91,13 +92,26 @@
     },
     del: async (table, match) => ok(await sb.from("pb_" + table).delete().match(match))
   };
-  function pack(settings, pictos, items, done, moods, days, aq, log) {
+  // Is dit in de aquarium-app klaar op die dag? Geeft het laatste vinkje terug, of null.
+  function aqKlaar(taak, dag, aq, taken) {
+    const op = aq.filter(c => c.done_on === dag), laatste = l => l.reduce((x, y) => x.done_at > y.done_at ? x : y);
+    if (taak !== "alles") { const l = op.filter(c => c.task_id === taak); return l.length ? laatste(l) : null; }
+    const moet = taken.filter(t => t.created_at.slice(0, 10) <= dag && (t.kind === "interval"
+      ? (t.due_override || t.due_date || "9999") <= dag || aq.some(c => c.task_id === t.id && c.done_on > dag && (c.prev_override || c.prev_due || "9999") <= dag)   // stond die dag nog open
+      : (t.days || []).includes(dow(dag))));
+    return op.length && moet.every(t => op.some(c => c.task_id === t.id)) ? laatste(op) : null;
+  }
+  function pack(settings, pictos, items, done, moods, days, aq, log, taken = []) {
     const set = new Set(), info = {};   // info: wanneer en door wie afgevinkt (bij twee keer telt de eerste)
     const klaar = (k, at, by) => { set.add(k); if (at && (!info[k] || at < info[k].at)) info[k] = { at, by }; };
     for (const d of done) klaar(d.item_id + "|" + d.day, d.done_at, d.done_by);
-    // "zie:" = alleen meekijken: klaar in het aquarium is ook klaar op het bord, maar niet andersom
-    for (const i of items) if (i.aq_task) for (const c of aq) if (c.task_id === i.aq_task.replace("zie:", "")) klaar(i.id + "|" + c.done_on, c.done_at, c.done_by_name);
-    return { settings, pictos, items, done: set, info, log, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+// "zie:<taak>" of "zie:alles": het bord kijkt alleen mee met de aquarium-app en vinkt daar nooit iets af
+    const auto = {};
+    for (const i of items) if (i.aq_task) for (const d of new Set(aq.map(c => c.done_on))) {
+      const c = aqKlaar(i.aq_task.replace("zie:", ""), d, aq, taken);
+      if (c) { klaar(i.id + "|" + d, c.done_at, c.done_by_name); auto[i.id + "|" + d] = 1; }
+    }
+    return { settings, pictos, items, done: set, info, auto, log, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 
   // ---------- Gegevens: voorbeeld ----------

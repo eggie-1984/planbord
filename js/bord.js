@@ -129,6 +129,10 @@ async function schuif(b) {
     b.style.transform = ""; b.classList.add("schud"); setTimeout(() => b.classList.remove("schud"), 450);
     PB.toast(d > t ? `Dat is pas op ${PB.DAYS[PB.dow(d)]}. Dan kun je hem verschuiven.` : "Deze dag is al voorbij."); return;
   }
+  if (S.auto?.[it.id + "|" + d]) {     // klaar gezet door de aquarium-app: hier terugzetten zou meteen terugspringen
+    b.style.transform = ""; b.classList.add("schud"); setTimeout(() => b.classList.remove("schud"), 450);
+    PB.toast("Dit is klaar in de aquarium-app. Daar kun je het ook weer terugzetten."); return;
+  }
   busy = true;
   const on = !PB.isDone(S, it, d), rij = b.closest(".rij"), a = b.getBoundingClientRect();
   b.style.transform = ""; b.classList.remove("nudge"); rij.classList.toggle("klaar", on); b.setAttribute("aria-pressed", on);
