@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mijn planbord</title>
+<meta name="theme-color" content="#6d7762">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/bord-192.png">
+<link rel="apple-touch-icon" href="icons/bord-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planbord">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700&family=Fredoka:wght@500;600&family=Nunito:wght@400;700;800&family=Patrick+Hand&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/basis.css">
+<link rel="stylesheet" href="css/bord.css">
+</head>
+<body data-deel="middag">
+<header class="raam">
+ <svg class="lucht" id="lucht" viewBox="0 0 1000 220" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"></svg>
+ <div class="bank">
+  <button class="bowl" id="bowl" aria-label="Goudvis: laat een kunstje doen"></button>
+  <div class="wolk"><h1 id="hoi">Even laden…</h1><div class="nu" id="nu"></div></div>
+ </div>
+</header>
+<form id="login" hidden>
+ <h2>Inloggen</h2><p>Gebruik hetzelfde account als bij het aquarium.</p>
+ <label for="mail">E-mail</label><input id="mail" name="mail" type="email" autocomplete="username" required>
+ <label for="pw">Wachtwoord</label><input id="pw" name="pw" type="password" autocomplete="current-password" required>
+ <p class="err" role="alert"></p><button class="btn">Inloggen</button>
+</form>
+<main id="app" hidden>
+ <div class="balk">
+  <div class="kies"><button id="kDag">Vandaag</button><button id="kWeek">Hele week</button></div>
+  <div class="tools">
+   <button class="rond" id="lees" aria-label="Lees voor"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
+   <button class="rond" id="geluid"></button>
+   <a class="rond" id="naarBeheer" href="beheer.html" aria-label="Naar beheer" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
+  </div>
+ </div>
+ <div class="kast" id="kast"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/kern.js"></script>
+<script src="js/pictos.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/bord.js"></script>
+</body>
+</html>

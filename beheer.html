@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planbord beheer</title>
+<meta name="theme-color" content="#4a5542">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest-beheer.webmanifest">
+<link rel="icon" href="icons/beheer-192.png">
+<link rel="apple-touch-icon" href="icons/beheer-192.png">
+<meta name="apple-mobile-web-app-title" content="Bord beheer">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700;800&family=Patrick+Hand&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/basis.css">
+<link rel="stylesheet" href="css/beheer.css">
+</head>
+<body>
+<header><div class="in"><h1>Planbord beheer</h1><a class="btn licht" id="naarBord" href="index.html">Naar het bord</a></div>
+<nav class="in" id="nav" hidden><a href="#week">Week</a><a href="#magneten">Magneten</a><a href="#terugblik">Terugblik</a><a href="#instellingen">Instellingen</a></nav></header>
+<form id="login" hidden>
+ <h2>Inloggen</h2><p>Gebruik hetzelfde beheeraccount als bij het aquarium.</p>
+ <label for="mail">E-mail</label><input id="mail" name="mail" type="email" autocomplete="username" required>
+ <label for="pw">Wachtwoord</label><input id="pw" name="pw" type="password" autocomplete="current-password" required>
+ <p class="err" role="alert"></p><button class="btn">Inloggen</button>
+</form>
+<main class="in" id="main" hidden></main>
+<dialog id="dlg"><form method="dialog" id="frm"></form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/kern.js"></script>
+<script src="js/pictos.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/beheer.js"></script>
+</body>
+</html>

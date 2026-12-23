@@ -1,0 +1,11 @@
+// Eerst het netwerk (zodat updates meteen binnenkomen), anders de bewaarde kopie.
+const CACHE = "planbord-1";
+const SHELL = ["./", "index.html", "beheer.html", "css/basis.css", "css/bord.css", "css/beheer.css", "js/config.js", "js/kern.js", "js/pictos.js", "js/scenes.js", "js/bord.js", "js/beheer.js", "manifest.webmanifest", "manifest-beheer.webmanifest", "icons/bord-192.png", "vid/vis-start.webp", "vid/vis-duim.webp"];
+self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+// Alleen eigen oude kopieën opruimen: de aquarium-app staat op hetzelfde adres
+self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("planbord-") && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener("fetch", e => {
+  const eigen = new URL(e.request.url).origin === location.origin, lib = e.request.url.startsWith("https://cdn.jsdelivr.net/npm/@supabase/");
+  if (e.request.method !== "GET" || !(eigen || lib) || e.request.headers.has("range")) return;
+  e.respondWith(fetch(e.request, eigen ? { cache: "no-cache" } : undefined).then(r => { if (r.ok || r.type === "opaque") { const k = r.clone(); caches.open(CACHE).then(c => c.put(e.request, k)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+});
