@@ -197,3 +197,36 @@ begin
 end $$;
 revoke execute on function pb_move(uuid, date, date, text, time, text) from public, anon;
 grant execute on function pb_move(uuid, date, date, text, time, text) to authenticated;
+
+-- Opmerking bij het gevoel, per dagdeel of voor de hele dag
+create table if not exists pb_notes (
+  day date not null,
+  part text not null check (part in ('ochtend','middag','avond','dag')),
+  note text not null check (length(note) between 1 and 500),
+  set_at timestamptz not null default now(),
+  set_by text,
+  primary key (day, part)
+);
+alter table pb_notes enable row level security;
+drop policy if exists "lezen" on pb_notes;
+create policy "lezen" on pb_notes for select to authenticated using (pb_may());
+revoke all on pb_notes from anon, authenticated;
+grant select on pb_notes to authenticated;
+create or replace function pb_note(p_day date, p_part text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare tekst text := left(btrim(coalesce(p_note, '')), 500);
+begin
+  if not pb_may() then raise exception 'Dit bord is niet van jou'; end if;
+  if p_day > aq_today() or p_day < aq_today() - 7 then raise exception 'Dat kan alleen voor deze week'; end if;
+  if tekst = '' then delete from pb_notes where day = p_day and part = p_part;
+  else insert into pb_notes (day, part, note, set_by) values (p_day, p_part, tekst, aq_my_name())
+       on conflict (day, part) do update set note = excluded.note, set_at = now(), set_by = excluded.set_by;
+  end if;
+end $$;
+revoke execute on function pb_note(date, text, text) from public, anon;
+grant execute on function pb_note(date, text, text) to authenticated;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='pb_notes') then
+    alter publication supabase_realtime add table public.pb_notes;
+  end if;
+end $$;
