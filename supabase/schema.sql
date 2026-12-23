@@ -91,6 +91,21 @@ begin
   end if;
 end $$;
 
+-- Elke keuze van het gevoel, zodat beheer ziet wanneer het veranderde (leeg = weggehaald)
+create table if not exists pb_mood_log (
+  id bigint generated always as identity primary key,
+  day date not null,
+  mood text check (mood in ('blij','gaat','boos')),
+  set_at timestamptz not null default now(),
+  set_by text
+);
+create index if not exists pb_mood_log_day on pb_mood_log (day);
+alter table pb_mood_log enable row level security;
+drop policy if exists "beheer leest" on pb_mood_log;
+create policy "beheer leest" on pb_mood_log for select to authenticated using (aq_is_admin());
+revoke all on pb_mood_log from anon, authenticated;
+grant select on pb_mood_log to authenticated;
+
 -- Stemming van de dag (null = weghalen)
 create or replace function pb_mood(p_day date, p_mood text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -101,6 +116,7 @@ begin
   else insert into pb_moods (day, mood) values (p_day, p_mood)
        on conflict (day) do update set mood = excluded.mood, set_at = now();
   end if;
+  insert into pb_mood_log (day, mood, set_by) values (p_day, p_mood, aq_my_name());
 end $$;
 
 do $$ declare t text; begin
