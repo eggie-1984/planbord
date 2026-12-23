@@ -36,7 +36,7 @@ create table if not exists pb_items (
   until_day date,
   skip      date[] not null default '{}',     -- losse dagen die overgeslagen worden
   tick      boolean not null default true,    -- kan afgevinkt worden
-  aq_task   text,                             -- 'zie:alles' of 'zie:<taak>': vanzelf klaar door de aquarium-app
+  aq_task   text,                             -- 'zelf:alles' = na het aquarium zelf schuiven; 'zie:alles' of 'zie:<taak>' = schuift vanzelf
   sort      int not null default 0,
   created_at timestamptz not null default now(),
   check (picto_id is not null or note is not null),
