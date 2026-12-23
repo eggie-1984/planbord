@@ -129,8 +129,7 @@ async function schuif(b) {
   const klaarmet = bewaar({ item: it.id, day: d, on });
   if (on) {
     const p = PB.picto(S, it), open = PB.itemsOn(S, d).some(i => i.tick && !PB.isDone(S, i, d));
-    setTimeout(() => toon(...TING), 2900);
-    await PBScene.play(p ? p.scene : "duim", { title: PB.compliment(S), sub: PB.label(S, it) + " is klaar." });
+    await PBScene.play(p ? p.scene : "duim", { title: PB.compliment(S), sub: PB.label(S, it) + " is klaar.", opDuim: () => toon(...TING) });
     if (!open && d === t) await PBScene.play("feest", { title: "Alles klaar!", sub: PB.text(S, "alles") });
     maatjes.duim();
   } else PB.toast("Magneet teruggezet.");

@@ -1,15 +1,17 @@
 // De jongen en de robot doen elke taak voor. PBScene.play(naam, {title, sub}) → Promise (klaar bij sluiten).
 // maatjes/<naam>.webp is een vel van 2x2 beelden: 1 linksboven, 2 rechtsboven, 3 linksonder, 4 rechtsonder (duim omhoog).
 // seq = [beeld, seconden]; daarna volgt altijd beeld 4. Samen steeds 3 seconden.
+// film/<naam>.mp4 is het echte filmpje (8 s, in Filmora gemaakt van beeld 1). Lukt dat niet, dan spelen de tekeningen.
+// duim = na hoeveel seconden film de duim omhoog is; dan komt de tekst. film: 0 = alleen tekeningen.
 (function () {
   const om = [[1, .35], [2, .35], [1, .35], [2, .35], [1, .35], [2, .35], [3, .9]], stap = [[1, .9], [2, 1], [3, 1.1]];
   const SC = {
     duim: { n: "Goed gedaan (high five)", seq: [[1, .8], [2, .9], [3, 1.3]] },
-    douchen: { n: "Douchen", seq: stap, fx: "bel" }, huiswerk: { n: "Huiswerk", seq: stap }, tas: { n: "Tas inpakken", seq: stap },
+    douchen: { n: "Douchen", seq: stap, fx: "bel", film: 0 }, huiswerk: { n: "Huiswerk", seq: stap }, tas: { n: "Tas inpakken", seq: stap },
     scouting: { n: "Scouting", seq: stap, fx: "vonk" }, tanden: { n: "Tanden poetsen", seq: om }, aankleden: { n: "Aankleden", seq: stap },
     eten: { n: "Eten", seq: stap }, slapen: { n: "Slapen", seq: stap, fx: "zzz" }, school: { n: "School", seq: om },
     feest: { n: "Feest", seq: [[1, .7], [2, .5], [3, .45], [2, .45], [3, .9]], fx: "conf" }, opruimen: { n: "Opruimen", seq: stap },
-    buiten: { n: "Buiten spelen", seq: [[1, .8], [2, .9], [3, 1.3]] }, samen: { n: "Bezoek", vel: "bezoek", seq: stap }, vissen: { n: "Vissen voeren", seq: stap }
+    buiten: { n: "Buiten spelen", seq: [[1, .8], [2, .9], [3, 1.3]] }, samen: { n: "Bezoek", vel: "bezoek", seq: stap, duim: 3.7 }, vissen: { n: "Vissen voeren", seq: stap }
   };
   const url = sc => `maatjes/${sc}.webp`, vel = k => url(SC[k].vel || k);
   // Vier lagen over elkaar, elk met één beeld van het vel
@@ -24,8 +26,9 @@
 .ps-ov{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(18,30,44,.76);padding:14px;animation:psFade .25s both}
 .ps-box{width:min(94vw,600px);max-height:96vh;overflow:auto;border-radius:22px;background:#fff;color:#20303a;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45)}
 .ps-stage{aspect-ratio:3/2;overflow:hidden;background:#cfe4f2;position:relative}
-.ps-film{position:absolute;inset:0;animation:psZoom 3s ease-out both}
-.ps-fx{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}.ps-fx>*{position:absolute}
+.ps-film{position:absolute;inset:0}.ps-film.teken{animation:psZoom 3s ease-out both}
+.ps-film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:4}
+.ps-fx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}.ps-fx>*{position:absolute}
 .ps-msg{padding:16px 18px 20px;opacity:0;transition:opacity .4s}.duim .ps-msg{opacity:1}
 .ps-msg h2{font-size:28px;margin:0}.ps-msg p{margin:6px 0 14px;font-size:18px;color:#4d616d}
 .fx-ster{width:9%;transform:scale(0)}.duim .fx-ster{animation:fxSter .7s cubic-bezier(.3,1.7,.5,1) forwards}
@@ -54,29 +57,44 @@
   // Een vel eerst helemaal laden, anders knippert het eerste beeld
   const klaar = {}, laad = src => klaar[src] ||= new Promise((ok, mis) => { const im = new Image(); im.onload = () => ok(true); im.onerror = () => { delete klaar[src]; mis(); }; im.src = src; });
 
-  function play(name, { title, sub = "" } = {}) {
+  // Het hele filmpje ophalen en bewaren: speelt dan zonder haperen en ook zonder internet
+  const films = {}, haal = n => films[n] ||= fetch(`film/${SC[n].vel || n}.mp4`).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete films[n]; throw e; });
+  const metFilm = n => SC[n].film !== 0 && !calm();
+
+  // opDuim wordt aangeroepen op het moment dat de duim omhoog gaat (voor het geluidje)
+  function play(name, { title, sub = "", opDuim } = {}) {
     if (!SC[name]) name = "duim";
     const sc = SC[name];
     return new Promise(done => {
       const prev = document.activeElement, ov = document.createElement("div"), timers = [];
       ov.className = "ps-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", title);
-      ov.innerHTML = `<div class="ps-box"><div class="ps-stage"><div class="ps-film">${lagen(vel(name))}</div><div class="ps-fx">${FX[sc.fx] ? FX[sc.fx]() : ""}${sterren}</div></div><div class="ps-msg"><h2></h2><p></p><button class="btn" type="button">Verder</button></div></div>`;
+      ov.innerHTML = `<div class="ps-box"><div class="ps-stage"><div class="ps-film">${lagen(vel(name))}</div><div class="ps-fx">${sterren}</div></div><div class="ps-msg"><h2></h2><p></p><button class="btn" type="button">Verder</button></div></div>`;
       ov.querySelector("h2").textContent = title; ov.querySelector("p").textContent = sub; if (!sub) ov.querySelector("p").remove();
-      const film = ov.querySelector(".ps-film"), btn = ov.querySelector("button"), t0 = Date.now(); let ready = false;
-      const end = () => { if (ready) return; ready = true; timers.forEach(clearTimeout); toon(film, 4); ov.classList.add("duim"); btn.focus(); };
+      const film = ov.querySelector(".ps-film"), btn = ov.querySelector("button"), t0 = Date.now(); let ready = false, bezig = false, v = null;
+      const end = () => { if (ready) return; ready = true; timers.forEach(clearTimeout); if (!v) toon(film, 4); ov.classList.add("duim"); btn.focus({ preventScroll: true }); if (opDuim) opDuim(); };
       const close = () => { ov.remove(); removeEventListener("keydown", esc); if (prev && prev.isConnected) prev.focus({ preventScroll: true }); done(); };
       const esc = e => { if (e.key === "Escape") { end(); close(); } if (e.key === "Tab") { e.preventDefault(); btn.focus(); } };
       // Eerste tik: meteen naar het eind. Daarna sluit de knop (of naast het venster tikken).
-      ov.addEventListener("click", e => { if (!ready) { if (Date.now() - t0 > 500) end(); } else if (e.target === btn || e.target === ov) close(); });
+      ov.addEventListener("click", e => { if (!ready) { if (Date.now() - t0 > 500) { if (v && v.duration) v.currentTime = Math.max(v.currentTime, v.duration - .4); end(); } } else if (e.target === btn || e.target === ov) close(); });
       addEventListener("keydown", esc);
       document.body.append(ov);
-      const start = () => {
-        if (ready) return; if (calm()) return end();
+      const teken = () => {
+        if (ready || bezig) return; bezig = true; if (calm()) return end();
+        film.classList.add("teken"); if (FX[sc.fx]) ov.querySelector(".ps-fx").insertAdjacentHTML("afterbegin", FX[sc.fx]());
         let t = 0; sc.seq.forEach(([b, s]) => { timers.push(setTimeout(toon, t * 1000, film, b)); t += s; }); timers.push(setTimeout(end, t * 1000));
       };
       // Geen verbinding of traag: na 4 seconden toch door, zodat Jaydens bord nooit blijft hangen
       const nood = setTimeout(end, 4000); timers.push(nood);
-      laad(vel(name)).then(() => { clearTimeout(nood); start(); }, end);
+      const tekeningen = () => laad(vel(name)).then(() => { clearTimeout(nood); teken(); }, end);
+      if (!metFilm(name)) return tekeningen();
+      laad(vel(name)).then(() => { if (!ready && !v && !bezig) toon(film, 1); }, () => {});
+      timers.push(setTimeout(() => { if (!bezig) tekeningen(); }, 2500));
+      haal(name).then(src => {
+        if (ready || bezig) return; bezig = true;
+        const el = document.createElement("video"); el.muted = true; el.playsInline = true; el.src = src;
+        el.ontimeupdate = () => { if (el.currentTime >= (sc.duim || 5.6)) end(); }; el.onended = end;
+        return el.play().then(() => { clearTimeout(nood); if (ready) return; v = el; film.append(el); timers.push(setTimeout(end, 12000)); }, () => { bezig = false; tekeningen(); });
+      }, tekeningen);
     });
   }
 
@@ -89,6 +107,6 @@
     return { duim: () => kort(4, 1900), zwaai: () => kort(3, 1800) };
   }
   // Rustig vooruit laden wat vandaag nodig is
-  const vooruit = namen => { for (const n of new Set(["duim", "feest", ...namen])) if (SC[n]) laad(vel(n)).catch(() => {}); };
+  const vooruit = namen => { for (const n of new Set(["duim", "feest", ...namen])) if (SC[n]) { laad(vel(n)).catch(() => {}); if (metFilm(n)) haal(n).catch(() => {}); } };
   window.PBScene = { play, duo, vooruit, SC };
 })();
