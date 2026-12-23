@@ -57,3 +57,9 @@ dialog form{padding:20px}dialog .blok{margin-top:16px}
 @media(max-width:620px){.dagvak .delen{grid-template-columns:1fr}.deel+.deel{border-left:0}}
 .af{display:flex;gap:8px;margin:2px 0;min-width:190px}.af b{white-space:nowrap;font-variant-numeric:tabular-nums}.af .door{color:var(--soft)}
 @media(max-width:760px){thead{display:none}table,tbody,tr,td{display:block}tr{padding:12px 14px;border-bottom:8px solid #eef1ec}td{padding:4px 0;border:0}td[data-l]::before{content:attr(data-l);display:block;font-size:14px;font-weight:800;color:var(--soft)}td:first-child b{display:inline-block;margin-right:8px;font-size:18px}td br{display:none}}
+.chip{cursor:grab;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.chip.weg{opacity:.35}
+.chip.zweef{position:fixed;left:0;top:0;z-index:50;margin:0;pointer-events:none;box-shadow:0 12px 26px rgba(25,35,30,.3)}
+.sleept,.sleept *{cursor:grabbing!important}
+.deel.hier{background:#fff4cf;box-shadow:inset 0 0 0 3px #ffbf2f}
+.keuzes{display:grid;gap:10px;margin-top:16px}
