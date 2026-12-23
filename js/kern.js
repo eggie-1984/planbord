@@ -114,6 +114,7 @@
     testMelding: async () => ok(await sb.rpc("pb_remind_test")),
     note: async (day, part, note) => ok(await sb.rpc("pb_note", { p_day: day, p_part: part, p_note: note })),
     move: async (item, day, to, part, at, mode) => ok(await sb.rpc("pb_move", { p_item: item, p_day: day, p_to: to, p_part: part, p_at: at, p_mode: mode })),
+    editDay: async (item, day, row) => ok(await sb.rpc("pb_edit_day", { p_item: item, p_day: day, p_row: row })),
     async save(table, row, match) {
       const t = sb.from("pb_" + table);
       return ok(await (match ? t.update(row).match(match).select() : t.upsert(row).select()));
@@ -178,6 +179,10 @@
         else if (mode === "keer") { D.items.push({ ...los, day: to, days: null, from_day: to, skip: [] }); i.skip = [...(i.skip || []), day]; }
         else { D.items.push({ ...los, days: [dow(to)], from_day: to }); i.days = i.days.filter(n => n !== dow(day)); }
         put();
+      },
+      async editDay(item, day, row) {
+        const i = D.items.find(x => x.id === item); i.skip = [...(i.skip || []), day];
+        D.items.push({ ...i, ...row, id: id(), days: null, from_day: row.day, until_day: null, skip: [] }); put();
       },
       async save(t, row, match) {
         if (t === "settings") Object.assign(D.settings, row);

@@ -138,8 +138,12 @@ function itemForm(i, d) {
   <div class="blok" data-elke><div class="wd">${WD.map(n => `<label><input type="checkbox" name="wd" value="${n}" ${(i.days || [PB.dow(d)]).includes(n) ? "checked" : ""}>${kort(n)}</label>`).join("")}</div><div class="velden" style="margin-top:12px"><div><label for="f-from">Vanaf</label><input id="f-from" name="from" type="date" value="${elke ? i.from_day : d}"></div><div><label for="f-tot">Tot en met (mag leeg)</label><input id="f-tot" name="until" type="date" value="${i.until_day || ""}"></div></div></div>
   <div class="blok"><label class="vink"><input type="checkbox" name="tick" ${i.tick ? "checked" : ""}>${esc(S.settings.kid_name)} kan dit afvinken</label><div data-aq><label for="f-aq">Wat doet de aquarium-app met deze magneet?</label><select id="f-aq" name="aq">${AQK.map(([k, n]) => `<option value="${k}" ${k === (i.aq_task || "") ? "selected" : ""}>${n}</option>`).join("")}</select><p class="uit">Het bord kijkt alleen mee. Afvinken op het bord verandert niets in de aquarium-app.</p></div></div>
   <p class="err" role="alert"></p>
-  <div class="knoppen"><button class="btn" value="ok">Bewaren</button><button class="btn licht" value="nee" type="button" data-sluit>Annuleren</button>${nieuw ? "" : elke ? `<button class="btn weg" type="button" data-weg="dag">Alleen ${PB.DAYS[PB.dow(d)]} ${PB.nice(d)} weghalen</button><button class="btn weg" type="button" data-weg="stop">Stoppen vanaf deze dag</button>` : `<button class="btn weg" type="button" data-weg="los">Weghalen</button>`}</div>`;
+  ${!nieuw && elke ? `<p class="uit" data-alluit>Dit hangt er elke week. Voor welke dag geldt je aanpassing?</p>` : ""}<div class="knoppen">${!nieuw && elke ? `<button class="btn" value="dag">Alleen ${PB.DAYS[PB.dow(d)]} ${PB.nice(d)} bewaren</button><button class="btn licht" value="ok">Alle dagen bewaren</button>` : `<button class="btn" value="ok">Bewaren</button>`}<button class="btn licht" value="nee" type="button" data-sluit>Annuleren</button>${nieuw ? "" : elke ? `<button class="btn weg" type="button" data-weg="dag">Alleen ${PB.DAYS[PB.dow(d)]} ${PB.nice(d)} weghalen</button><button class="btn weg" type="button" data-weg="stop">Stoppen vanaf deze dag</button>` : `<button class="btn weg" type="button" data-weg="los">Weghalen</button>`}</div>`;
+  // Bij iets van elke week: "Alleen deze dag" kan zolang de dagen zelf niet veranderd zijn, "Eén keer" geldt altijd alleen voor deze dag
+  const kD = frm.querySelector("button[value=dag]"), kA = frm.querySelector("button[value=ok]");
+  const ritme = () => JSON.stringify([[...frm.querySelectorAll("[name=wd]:checked")].map(x => x.value), frm.from.value, frm.until.value]), begin = ritme();
   const toon = () => {
+    if (kD) { const e = frm.rep.value === "elke"; kD.hidden = e && ritme() !== begin; kA.hidden = !e; frm.querySelector("[data-alluit]").hidden = kD.hidden || kA.hidden; }
     const e = frm.rep.value === "elke", p = S.pictos.find(x => x.id === frm.picto.value);
     frm.querySelector("[data-een]").hidden = e; frm.querySelector("[data-elke]").hidden = !e;
     frm.querySelector("[data-aq]").hidden = !(p && AQ[p.scene] && frm.tick.checked);
@@ -155,6 +159,7 @@ function itemForm(i, d) {
     if (!e1 && !v.day.value) return err("Kies een datum.");
     if (e1 && v.until.value && v.until.value < (v.from.value || d)) return err("De einddatum ligt voor de begindatum.");
     const row = { picto_id: v.picto.value || null, note, part: v.part.value, at: v.at.value || null, day: e1 ? null : v.day.value, days: e1 ? days : null, from_day: e1 ? v.from.value || d : v.day.value, until_day: e1 ? v.until.value || null : null, tick: v.tick.checked, aq_task: !frm.querySelector("[data-aq]").hidden && v.aq.value || null };
+    if (kD && (!e1 || (e.submitter === kD && !kD.hidden))) return doe(() => PB.db.editDay(i.id, d, { ...row, day: e1 ? d : row.day }), "Alleen deze dag is aangepast.");
     if (nieuw) row.sort = Math.max(0, ...PB.itemsOn(S, row.day || d, row.part).map(x => x.sort));      // achteraan
     doe(() => PB.db.save("items", row, i.id ? { id: i.id } : undefined), "Staat op het bord.");
   };
