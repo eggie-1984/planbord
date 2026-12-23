@@ -55,3 +55,4 @@ dialog form{padding:20px}dialog .blok{margin-top:16px}
 .knoppen{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 @media(max-width:1000px){.dagen{grid-template-columns:1fr}.dagkop{min-height:0}.dagvak .delen{display:grid;grid-template-columns:repeat(3,1fr)}.deel+.deel{border-left:1px solid var(--line)}}
 @media(max-width:620px){.dagvak .delen{grid-template-columns:1fr}.deel+.deel{border-left:0}}
+.af{display:flex;gap:8px;margin:2px 0;min-width:190px}.af b{white-space:nowrap;font-variant-numeric:tabular-nums}.af .door{color:var(--soft)}
