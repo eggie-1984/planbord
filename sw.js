@@ -1,5 +1,5 @@
 // Eerst het netwerk (zodat updates meteen binnenkomen), anders de bewaarde kopie.
-const VERSIE = "1.2";                      // gelijk houden met versie.json
+const VERSIE = "1.3";                      // gelijk houden met versie.json
 const CACHE = "planbord-" + VERSIE;
 const SHELL = ["./", "index.html", "beheer.html", "css/basis.css", "css/bord.css", "css/beheer.css", "update.js", "js/config.js", "js/kern.js", "js/pictos.js", "js/scenes.js", "js/bord.js", "js/beheer.js", "manifest.webmanifest", "manifest-beheer.webmanifest", "icons/bord-192.png", "geluid/melding.wav", "maatjes/kop.webp", "maatjes/duim.webp", "maatjes/feest.webp", "maatjes/tanden.webp", "maatjes/douchen.webp", "maatjes/vissen.webp", "maatjes/kijken.webp", "maatjes/bezoek.webp", "maatjes/aankleden.webp", "maatjes/eten.webp", "maatjes/huiswerk.webp", "maatjes/tas.webp", "maatjes/school.webp", "maatjes/scouting.webp", "maatjes/buiten.webp", "maatjes/bed.webp", "maatjes/logeren.webp", "maatjes/wieltjes.webp", "maatjes/garnalen.webp", "maatjes/stacaravan.webp", "maatjes/vakantie.webp", "maatjes/hengelen.webp", "maatjes/opruimen.webp", "maatjes/slapen.webp"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "no-cache" })))).then(() => self.skipWaiting())));
