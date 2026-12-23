@@ -104,7 +104,7 @@ function boek() {
       return m || n ? `<li><span class="smoel">${m ? PBPic.mood(m) : ""}</span><div><b>${p.n}${m ? ": " + PBPic.MOODS[m].n : ""}</b>${m ? `<small>${PB.wanneer(S.moodAt?.[d + "|" + p.id])}</small>` : ""}${n ? `<p class="stift">${PB.esc(n)}</p><small>${PB.wanneer(o.set_at)}</small>` : ""}</div></li>` : "";
     }).join("");
     if (i > 1 && !regels && !verhaal) continue;      // vandaag en gisteren staan er altijd, zodat hij iets kan schrijven
-    h += `<article class="blad"><h2>${i ? (i === 1 ? "Gisteren, " : "") : "Vandaag, "}${PB.DAYS[PB.dow(d)]} ${PB.nice(d)}</h2>${regels ? `<ul>${regels}</ul>` : ""}${verhaal ? `<p class="stift verhaal">${PB.esc(verhaal)}</p><small>${PB.wanneer(vn.set_at)}</small>` : ""}${mag ? `<button class="btn${verhaal || i ? " licht" : ""}" data-verhaal="${d}">${verhaal ? "Verder schrijven" : "Schrijven"}</button>` : ""}</article>`;
+    h += `<article class="blad"><h2>${i ? (i === 1 ? "Gisteren, " : "") : "Vandaag, "}${PB.DAYS[PB.dow(d)]} ${PB.nice(d)}</h2>${regels ? `<ul>${regels}</ul>` : ""}${verhaal ? `<p class="stift verhaal">${PB.esc(verhaal)}</p><small>${PB.wanneer(vn.set_at)}</small>` : ""}${mag ? `<button class="btn${verhaal || i ? " licht" : ""}" data-verhaal="${d}">${verhaal ? "Verder schrijven" : "Schrijven"}</button><button class="btn licht" data-pas="${d}">${regels ? "Gevoel aanpassen" : "Gevoel kiezen"}</button>` : ""}</article>`;
   }
   return `<div class="boek"><p class="meelezen">${PB.esc(PB.text(S, "meelezen"))}</p>${h}<button class="btn licht" data-eerder>Verder terug</button></div>`;
 }
@@ -169,9 +169,11 @@ function aqRest(it, d) {
 const herinner = rest => venster(PB.text(S, "aqrest"), `<ul>${rest.map(x => `<li>${PB.esc(x.title)}</li>`).join("")}</ul><a class="btn" href="../aquarium/">Naar het aquarium</a><button class="btn licht" type="button" value="toch">Toch op klaar zetten</button><button class="btn licht" type="button" value="">Nog niet</button>`);
 // Terugzetten gebeurt soms per ongeluk bij het scrollen, dus eerst vragen
 const terugVraag = it => venster(PB.text(S, "terugzet"), `<ul><li>${PB.esc(PB.label(S, it))}</li></ul><button class="btn" type="button" value="">Nee, laat staan</button><button class="btn licht" type="button" value="terug">Ja, zet terug</button>`);
-function leesTekst(d, deel) {
+async function leesTekst(d, deel) {
   const m = S.moods[d + "|" + deel], n = S.notes?.[d + "|" + deel]; if (!n) return;
-  return venster(`${PB.dayName(d)}, ${PB.GEVOEL.find(p => p.id === deel).n.toLowerCase()}`, `${m ? `<div class="leesmood">${PBPic.mood(m)}<b>${PBPic.MOODS[m].n}</b></div>` : ""}<p class="stift leestekst">${PB.esc(n.note)}</p><small>${PB.wanneer(n.set_at)}</small><button class="btn" type="button" value="">Sluiten</button>`);
+  const kop = `${PB.dayName(d)}, ${PB.GEVOEL.find(p => p.id === deel).n.toLowerCase()}`, mag = d >= PB.addDays(PB.today(), -7);
+  const keus = await venster(kop, `${m ? `<div class="leesmood">${PBPic.mood(m)}<b>${PBPic.MOODS[m].n}</b></div>` : ""}<p class="stift leestekst">${PB.esc(n.note)}</p><small>${PB.wanneer(n.set_at)}</small><button class="btn" type="button" value="">Sluiten</button>${mag ? '<button class="btn licht" type="button" value="pas">Aanpassen</button>' : ""}`);
+  if (keus) schrijf(d, deel, kop);
 }
 // Venster met knoppen: geeft de waarde van de gekozen knop, of "" als hij het wegklikt
 function venster(kop, html) {
@@ -260,6 +262,8 @@ kast.addEventListener("click", e => {
   const lt = e.target.closest("[data-lees]"); if (lt) leesTekst(lt.dataset.dag, lt.dataset.lees);
   if (n) schrijf(day, n.closest("[data-gevoel]").dataset.gevoel, n.closest("[data-gevoel]").querySelector("h2").textContent);
   const vh = e.target.closest("[data-verhaal]"); if (vh) schrijf(vh.dataset.verhaal, "dagboek", PB.text(S, "verhaal"));
+  const pa = e.target.closest("[data-pas]");
+  if (pa) { day = pa.dataset.pas; view = "dag"; render(); $(".gevoel")?.scrollIntoView({ block: "center" }); return; }
   if (e.target.closest("[data-eerder]")) { boekDagen += 28; load(); }
   if (b) { if (sleepte) sleepte = false; else schuif(b); }
   if (o) { day = o.dataset.open; view = "dag"; render(); scrollTo({ top: 0 }); }
