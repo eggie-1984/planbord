@@ -271,3 +271,85 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function pb_viewer(), pb_sees(), pb_aq_done(date,date), pb_aq_tasks() from public, anon;
 grant execute on function pb_viewer(), pb_sees(), pb_aq_done(date,date), pb_aq_tasks() to authenticated;
+
+-- Herinnering aan het einde van de dag, als er nog magneten op ✗ staan
+alter table pb_settings add column if not exists remind_on boolean not null default true;
+alter table pb_settings add column if not exists remind_at time not null default '18:34';
+create table if not exists pb_push_subs (
+  endpoint text primary key,
+  sub jsonb not null,
+  email text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists pb_reminders (
+  id uuid primary key default gen_random_uuid(),
+  day date not null,
+  at time not null,
+  test boolean not null default false,
+  title text,
+  body text,                                  -- leeg = alles was klaar, er is niets verstuurd
+  created_at timestamptz not null default now(),
+  sent_at timestamptz
+);
+create unique index if not exists pb_reminders_een_keer on pb_reminders (day, at) where not test;
+alter table pb_push_subs enable row level security;
+alter table pb_reminders enable row level security;
+revoke all on pb_push_subs, pb_reminders from anon, authenticated;
+
+-- Wat staat er vandaag nog open?
+create or replace function pb_open_today() returns text[]
+language sql stable security definer set search_path = public as $$
+  with open_aq as (
+    select t.id::text as id from aq_tasks t
+    where t.active and (case when t.kind = 'dagelijks' then extract(dow from aq_today())::int = any(t.days) else coalesce(t.due_override, t.due_date) <= aq_today() end)
+      and not exists (select 1 from aq_completions c where c.task_id = t.id and c.done_on = aq_today())
+  )
+  select coalesce(array_agg(coalesce(p.name, i.note) order by array_position(array['ochtend','middag','avond'], i.part), i.sort, i.at nulls last), '{}')
+  from pb_items i left join pb_pictos p on p.id = i.picto_id
+  where i.tick and not aq_today() = any(coalesce(i.skip, '{}'))
+    and (i.day = aq_today() or (i.day is null and extract(dow from aq_today())::int = any(i.days) and aq_today() >= i.from_day and (i.until_day is null or aq_today() <= i.until_day)))
+    and not exists (select 1 from pb_done d where d.item_id = i.id and d.day = aq_today())
+    and not (coalesce(i.aq_task, '') = 'zie:alles' and not exists (select 1 from open_aq) and exists (select 1 from aq_completions c where c.done_on = aq_today()))
+    and not (coalesce(i.aq_task, '') like 'zie:%' and exists (select 1 from aq_completions c where c.done_on = aq_today() and 'zie:' || c.task_id = i.aq_task))
+$$;
+create or replace function pb_send_reminder(p_test boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare s pb_settings; nu time := (now() at time zone 'Europe/Amsterdam')::time; over text[]; nr uuid;
+begin
+  select * into s from pb_settings where id = 1;
+  if not p_test and (not s.remind_on or nu < s.remind_at or nu - s.remind_at > interval '10 minutes') then return; end if;
+  over := pb_open_today();
+  insert into pb_reminders (day, at, test, title, body) values (aq_today(), s.remind_at, p_test,
+    replace(coalesce(nullif(s.texts->>'herinner', ''), 'Hoi {naam}! Er staat nog iets op je planbord.'), '{naam}', s.kid_name),
+    case when cardinality(over) > 0 then array_to_string(over, ', ') when p_test then 'Dit is een test. De meldingen werken.' end)
+  on conflict (day, at) where not test do nothing returning id into nr;
+  if nr is null or (cardinality(over) = 0 and not p_test) then return; end if;
+  perform net.http_post(url := 'https://gxwdpdsjfrkmhkezknfm.supabase.co/functions/v1/pb-reminders',
+    headers := '{"Content-Type":"application/json"}'::jsonb, body := jsonb_build_object('id', nr));
+end $$;
+revoke execute on function pb_open_today(), pb_send_reminder(boolean) from public, anon, authenticated;
+
+-- Aanzetten kan alleen met het account van het bord
+create or replace function pb_save_sub(p_sub jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from pb_settings where kid_email = aq_email() and aq_email() <> '') then raise exception 'Meldingen zijn er alleen voor het account van het bord'; end if;
+  if coalesce(p_sub->>'endpoint', '') !~ '^https://' then raise exception 'Ongeldige aanmelding'; end if;
+  insert into pb_push_subs (endpoint, sub, email) values (p_sub->>'endpoint', p_sub, aq_email())
+  on conflict (endpoint) do update set sub = excluded.sub, email = excluded.email;
+end $$;
+-- Voor beheer: op hoeveel apparaten staan de meldingen aan, en een testmelding
+create or replace function pb_push_count() returns int
+language sql stable security definer set search_path = public as $$
+  select case when aq_is_admin() then (select count(*)::int from pb_push_subs p join pb_settings s on s.kid_email = p.email) end
+$$;
+create or replace function pb_remind_test() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not aq_is_admin() then raise exception 'Alleen beheer kan dit'; end if;
+  perform pb_send_reminder(true);
+end $$;
+revoke execute on function pb_save_sub(jsonb), pb_push_count(), pb_remind_test() from public, anon;
+grant execute on function pb_save_sub(jsonb), pb_push_count(), pb_remind_test() to authenticated;
+-- Elke minuut kijken of het tijd is (werkt met pg_cron en pg_net; versturen doet de Edge Function pb-reminders)
+select cron.schedule('pb-herinnering', '* * * * *', 'select public.pb_send_reminder(false)');
