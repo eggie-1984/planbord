@@ -201,8 +201,8 @@ grant execute on function pb_move(uuid, date, date, text, time, text) to authent
 -- Opmerking bij het gevoel, per dagdeel of voor de hele dag
 create table if not exists pb_notes (
   day date not null,
-  part text not null check (part in ('ochtend','middag','avond','dag')),
-  note text not null check (length(note) between 1 and 500),
+  part text not null check (part in ('ochtend','middag','avond','dag','dagboek')),      -- dagboek = zijn eigen verhaal van die dag
+  note text not null check (length(note) between 1 and case when part = 'dagboek' then 5000 else 500 end),
   set_at timestamptz not null default now(),
   set_by text,
   primary key (day, part)
@@ -214,7 +214,7 @@ revoke all on pb_notes from anon, authenticated;
 grant select on pb_notes to authenticated;
 create or replace function pb_note(p_day date, p_part text, p_note text) returns void
 language plpgsql security definer set search_path = public as $$
-declare tekst text := left(btrim(coalesce(p_note, '')), 500);
+declare tekst text := left(btrim(coalesce(p_note, '')), case when p_part = 'dagboek' then 5000 else 500 end);
 begin
   if not pb_may() then raise exception 'Dit bord is niet van jou'; end if;
   if p_day > aq_today() or p_day < aq_today() - 7 then raise exception 'Dat kan alleen voor deze week'; end if;
