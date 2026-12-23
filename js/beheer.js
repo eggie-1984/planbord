@@ -48,6 +48,7 @@ function instellingen() {
 }
 
 // ---------- Venster: iets op het bord ----------
+const AQ = { vissen: "vis", garnalen: "garnalen" };   // animatie -> taak in de aquarium-app
 function itemForm(i, d) {
   const nieuw = !i.id, elke = !!i.days;
   frm.innerHTML = `<h2>${nieuw ? "Toevoegen" : "Aanpassen"}</h2>
@@ -63,9 +64,11 @@ function itemForm(i, d) {
   const toon = () => {
     const e = frm.rep.value === "elke", p = S.pictos.find(x => x.id === frm.picto.value);
     frm.querySelector("[data-een]").hidden = e; frm.querySelector("[data-elke]").hidden = !e;
-    frm.querySelector("[data-aq]").hidden = !(p && p.scene === "vissen" && frm.tick.checked);
+    frm.querySelector("[data-aq]").hidden = !(p && AQ[p.scene] && frm.tick.checked);
   };
-  toon(); frm.onchange = toon;
+  toon();
+  // Een geheugensteuntje (animatie "Geen") hoeft niet afgevinkt te worden
+  frm.onchange = e => { if (e.target.name === "picto") frm.tick.checked = S.pictos.find(x => x.id === e.target.value)?.scene !== "geen"; toon(); };
   frm.onsubmit = e => {
     e.preventDefault();
     const v = frm, note = v.note.value.trim() || null, e1 = v.rep.value === "elke", days = [...frm.querySelectorAll("[name=wd]:checked")].map(x => +x.value), err = m => frm.querySelector(".err").textContent = m;
@@ -73,7 +76,7 @@ function itemForm(i, d) {
     if (e1 && !days.length) return err("Kies minstens één dag.");
     if (!e1 && !v.day.value) return err("Kies een datum.");
     if (e1 && v.until.value && v.until.value < (v.from.value || d)) return err("De einddatum ligt voor de begindatum.");
-    const row = { picto_id: v.picto.value || null, note, part: v.part.value, at: v.at.value || null, day: e1 ? null : v.day.value, days: e1 ? days : null, from_day: e1 ? v.from.value || d : v.day.value, until_day: e1 ? v.until.value || null : null, tick: v.tick.checked, aq_task: !frm.querySelector("[data-aq]").hidden && v.aq.checked ? "vis" : null };
+    const row = { picto_id: v.picto.value || null, note, part: v.part.value, at: v.at.value || null, day: e1 ? null : v.day.value, days: e1 ? days : null, from_day: e1 ? v.from.value || d : v.day.value, until_day: e1 ? v.until.value || null : null, tick: v.tick.checked, aq_task: !frm.querySelector("[data-aq]").hidden && v.aq.checked ? AQ[S.pictos.find(x => x.id === v.picto.value).scene] : null };
     doe(() => PB.db.save("items", row, i.id ? { id: i.id } : undefined), "Staat op het bord.");
   };
   frm.onclick = e => {

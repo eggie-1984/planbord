@@ -11,7 +11,8 @@
     scouting: { n: "Scouting", seq: stap, fx: "vonk" }, tanden: { n: "Tanden poetsen", seq: om }, aankleden: { n: "Aankleden", seq: stap },
     eten: { n: "Eten", seq: stap }, slapen: { n: "Slapen", seq: stap, fx: "zzz" }, school: { n: "School", seq: om },
     feest: { n: "Feest", seq: [[1, .7], [2, .5], [3, .45], [2, .45], [3, .9]], fx: "conf" }, opruimen: { n: "Opruimen", seq: stap },
-    buiten: { n: "Buiten spelen", seq: [[1, .8], [2, .9], [3, 1.3]] }, samen: { n: "Bezoek", vel: "bezoek", seq: stap, duim: 3.7 }, vissen: { n: "Vissen voeren", seq: stap }
+    buiten: { n: "Buiten spelen", seq: [[1, .8], [2, .9], [3, 1.3]] }, samen: { n: "Bezoek", vel: "bezoek", seq: stap, duim: 3.7 }, vissen: { n: "Vissen voeren", seq: stap }, garnalen: { n: "Garnalen voeren", vel: "vissen", seq: stap },
+    geen: { n: "Geen, alleen een geheugensteuntje", vel: "duim", seq: [[1, .8], [2, .9], [3, 1.3]] }
   };
   const url = sc => `maatjes/${sc}.webp`, vel = k => url(SC[k].vel || k);
   // Vier lagen over elkaar, elk met één beeld van het vel
