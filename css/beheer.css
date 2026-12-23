@@ -6,7 +6,7 @@ header>.in:first-child{display:flex;justify-content:space-between;align-items:ce
 h1{font-size:24px}h2{font-size:23px}h3{font-size:18px}
 header .btn{min-height:40px;padding:6px 14px}
 nav{display:flex;overflow-x:auto;gap:4px}
-nav a{color:#e3e9de;text-decoration:none;font-weight:800;padding:10px 14px;border-bottom:4px solid transparent;white-space:nowrap}
+nav a{flex:none;color:#e3e9de;text-decoration:none;font-weight:800;padding:10px 14px;border-bottom:4px solid transparent;white-space:nowrap}
 nav a[aria-current]{color:#fff;border-color:#ffd76a}
 main{padding-block:20px 60px}
 .kopregel{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
@@ -67,3 +67,7 @@ dialog form{padding:20px}dialog .blok{margin-top:16px}
 .deel>span i svg{width:20px;height:20px;vertical-align:-4px;margin-left:6px}
 .gv{margin-top:6px}.gv:first-child{margin-top:0}
 .gv{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.gv svg{width:24px;height:24px;margin:0}
+.opm{margin:4px 0 2px;padding:6px 10px;background:#fff8dc;border-radius:8px;max-width:340px;overflow-wrap:anywhere;white-space:pre-line}.opm small{display:block;color:var(--soft)}
+.dagboek h3{margin-bottom:6px}.dagboek .uit{margin:12px 0 0}
+.db{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.dbg{width:40px;flex:none}.dbg svg{width:40px;height:40px;display:block}
+.db p{margin:4px 0 2px;white-space:pre-line;overflow-wrap:anywhere}.db small{color:var(--soft)}
