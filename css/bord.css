@@ -52,7 +52,7 @@ body[data-deel=avond]{--l1:#131d3b;--l2:#35406f;--op:#fff}
 .dag .kop .stift{font-size:28px}
 .kv{display:grid;grid-template-columns:1fr 1fr;margin-top:4px;border-bottom:9px solid var(--groen);margin-inline:-8px;padding:2px 0 6px}
 .kv svg{width:26px;height:26px;margin:auto;fill:none;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
-.minimood{display:flex;justify-content:center;gap:3px;margin-top:3px}.minimood svg{display:block;width:22px;height:22px}
+.minimood{white-space:nowrap;position:relative;display:flex;align-items:center;justify-content:center;gap:5px;width:max-content;max-width:100%;margin:6px auto 0;padding:2px 9px 2px 4px;border-radius:20px;background:#fff;box-shadow:0 1px 4px rgba(25,35,50,.25);font-size:13px;line-height:1.2}.minimood span{padding-left:5px}.minimood svg{display:block;width:22px;height:22px;flex:none}
 /* vakken */
 .cel{position:relative;border-left:9px solid var(--groen);min-height:148px;padding:12px 0 14px}
 .dag .cel{min-height:120px}
