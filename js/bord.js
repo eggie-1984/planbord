@@ -281,7 +281,16 @@ $("#nu").onclick = e => { const b = e.target.closest("[data-ga]"); if (b) wijsAa
 $("#kDag").onclick = () => { day = PB.today(); view = "dag"; render(); };
 $("#kWeek").onclick = () => { view = "week"; render(); };
 $("#kBoek").onclick = () => { day = PB.today(); view = "boek"; render(); scrollTo({ top: 0 }); load(); };
-$("#geluid").onclick = () => { geluid = !geluid; store.set("geluid", geluid); geluidKnop(); toon(...KLIK); };
+// Luidsprekertje: kort tikken = geluid aan of uit, ingedrukt houden = het meldingsgeluid downloaden
+let houd = 0, lang = false;
+const geluidVenster = () => {
+  clearTimeout(houd); lang = true; if ($("dialog")) return;
+  venster(PB.text(S, "belgeluid"), '<a class="btn" href="geluid/melding.wav" download="planbord-melding.wav">Geluid downloaden</a><button class="btn licht" type="button" value="">Sluiten</button>');
+};
+$("#geluid").onpointerdown = e => { lang = false; clearTimeout(houd); if (S && e.button === 0) houd = setTimeout(geluidVenster, 600); };
+$("#geluid").onpointerup = $("#geluid").onpointerleave = $("#geluid").onpointercancel = () => clearTimeout(houd);
+$("#geluid").oncontextmenu = e => { e.preventDefault(); if (S) geluidVenster(); };
+$("#geluid").onclick = () => { if (lang) { lang = false; return; } geluid = !geluid; store.set("geluid", geluid); geluidKnop(); toon(...KLIK); };
 $("#lees").onclick = () => {
   if (!S || !window.speechSynthesis) return PB.toast("Voorlezen werkt niet op dit apparaat.");
   const u = new SpeechSynthesisUtterance($("#hoi").textContent + " " + [...$("#nu").children].map(x => x.textContent).join(". ")); u.lang = "nl-NL"; u.rate = .92;
@@ -323,7 +332,7 @@ async function bel() {
 $("#bel").onclick = async e => {
   const b = e.target.closest("[data-bel]"); if (!b) return;
   if (b.dataset.bel === "nee") { store.set("belNiet", PB.addDays(PB.today(), 7)); $("#bel").hidden = true; return; }
-  if (b.dataset.bel === "klaar") { store.set("belGeluid", true); $("#bel").hidden = true; return; }
+  if (b.dataset.bel === "klaar") { store.set("belGeluid", true); $("#bel").hidden = true; PB.toast("Later nodig? Houd het luidsprekertje ingedrukt."); return; }
   b.disabled = true;
   try { const ok = await PB.meldAan(); $("#bel").hidden = true; if (ok) bel(); PB.toast(ok ? "Goed zo! Ik help je onthouden." : "Oké, dan stuur ik geen meldingen."); }
   catch (x) { PB.toast("Dat lukte niet. Probeer het straks nog eens."); }
