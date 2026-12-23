@@ -38,7 +38,7 @@
   }
   const itemsOn = (S, day, part) => S.items.filter(i => occurs(i, day) && (!part || i.part === part))
     .sort((a, b) => PARTS.findIndex(p => p.id === a.part) - PARTS.findIndex(p => p.id === b.part)
-      || (hm(a.at) || "99").localeCompare(hm(b.at) || "99") || a.sort - b.sort || String(a.created_at).localeCompare(String(b.created_at)));
+      || a.sort - b.sort || (hm(a.at) || "99").localeCompare(hm(b.at) || "99") || String(a.created_at).localeCompare(String(b.created_at)));
   const isDone = (S, it, day) => S.done.has(it.id + "|" + day);
   const picto = (S, it) => S.pictos.find(p => p.id === it.picto_id) || null;
   const label = (S, it) => { const p = picto(S, it); return p ? p.name : it.note; };

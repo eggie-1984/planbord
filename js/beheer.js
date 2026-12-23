@@ -25,7 +25,7 @@ const pic = p => p ? PBPic.inner(p) : "";
 function week() {
   const w = PB.week(day);
   return `<div class="kopregel"><h2>${PB.nice(w[0])} t/m ${PB.nice(w[6])}</h2><button class="btn licht pijl" data-do="vorige" aria-label="Vorige week">‹</button><button class="btn licht" data-do="nu">Deze week</button><button class="btn licht pijl" data-do="volgende" aria-label="Volgende week">›</button><button class="btn licht" data-do="kopie">Losse dingen van vorige week overnemen</button></div>
-  <p class="uit">Sleep een magneet naar een ander dagdeel of een andere dag. Op een telefoon houd je hem eerst even vast.</p>
+  <p class="uit">Sleep een magneet om de volgorde te veranderen, of naar een ander dagdeel of een andere dag. Op een telefoon houd je hem eerst even vast.</p>
   <div class="dagen">${w.map(d => `<section class="dagvak${d === PB.today() ? " nu" : ""}"><div class="dagkop"><b>${PB.dayName(d)}</b><span class="datum">${PB.nice(d)}</span>${S.moods[d] ? PBPic.mood(S.moods[d]) : ""}<br><button data-titel="${d}" class="${S.titles[d] ? "stift" : ""}">${S.titles[d] ? esc(S.titles[d]) : "Naam geven"}</button></div><div class="delen">${PB.PARTS.map(p => `<div class="deel" data-part="${p.id}" data-dag="${d}"><span>${p.n}</span>${PB.itemsOn(S, d, p.id).map(i => { const q = PB.picto(S, i); return `<button class="chip" data-item="${i.id}" data-d="${d}">${pic(q)}<span class="t">${q ? esc(q.name) : `<span class="stift">${esc(i.note)}</span>`}<small>${[q && i.note ? esc(i.note) : "", PB.hm(i.at), i.days ? (i.days.length === 7 ? "elke dag" : "elke week") : ""].filter(Boolean).join(", ")}</small></span>${PB.isDone(S, i, d) ? '<span class="ok" title="Klaar">✓</span>' : ""}</button>`; }).join("")}<button class="plus" data-nieuw="${p.id}" data-d="${d}" aria-label="Toevoegen op ${PB.DAYS[PB.dow(d)]}${p.id}">+ Toevoegen</button></div>`).join("")}</div></section>`).join("")}</div>`;
 }
 function magneten() {
@@ -90,6 +90,7 @@ function itemForm(i, d) {
     if (!e1 && !v.day.value) return err("Kies een datum.");
     if (e1 && v.until.value && v.until.value < (v.from.value || d)) return err("De einddatum ligt voor de begindatum.");
     const row = { picto_id: v.picto.value || null, note, part: v.part.value, at: v.at.value || null, day: e1 ? null : v.day.value, days: e1 ? days : null, from_day: e1 ? v.from.value || d : v.day.value, until_day: e1 ? v.until.value || null : null, tick: v.tick.checked, aq_task: !frm.querySelector("[data-aq]").hidden && v.aq.value || null };
+    if (nieuw) row.sort = Math.max(0, ...PB.itemsOn(S, row.day || d, row.part).map(x => x.sort));      // achteraan
     doe(() => PB.db.save("items", row, i.id ? { id: i.id } : undefined), "Staat op het bord.");
   };
   frm.onclick = e => {
@@ -168,14 +169,17 @@ function pak() {      // de magneet komt los: een kopie volgt de muis of vinger
 }
 function beweeg() {
   const s = sleep; s.kopie.style.transform = `translate(${s.x - s.dx}px,${s.y - s.dy}px) rotate(-2deg)`;
-  const doel = plek(s.x, s.y); if (doel === s.doel) return;
-  s.doel?.classList.remove("hier"); s.doel = doel; doel?.classList.add("hier");
+  const doel = plek(s.x, s.y);
+  if (doel !== s.doel) { s.doel?.classList.remove("hier"); s.doel = doel; doel?.classList.add("hier"); }
+  // Een streep laat zien tussen welke magneten hij komt
+  const voor = doel && ([...doel.querySelectorAll(".chip")].find(c => { const r = c.getBoundingClientRect(); return c !== s.b && s.y < r.top + r.height / 2; }) || doel.querySelector(".plus"));
+  if (voor !== s.voor) { s.voor?.classList.remove("streep"); s.voor = voor; voor?.classList.add("streep"); }
 }
 function stopSleep(gelukt) {
   const s = sleep; sleep = null; if (!s) return; clearTimeout(s.t); clearInterval(s.rol); if (!s.los) return;
-  s.kopie.remove(); s.b.classList.remove("weg"); s.doel?.classList.remove("hier"); document.body.classList.remove("sleept");
+  s.kopie.remove(); s.b.classList.remove("weg"); s.doel?.classList.remove("hier"); s.voor?.classList.remove("streep"); document.body.classList.remove("sleept");
   netGesleept = true; setTimeout(() => { netGesleept = false; }, 50);
-  if (gelukt && s.doel) verplaats(S.items.find(i => i.id === s.b.dataset.item), s.b.dataset.d, s.doel.dataset.dag, s.doel.dataset.part);
+  if (gelukt && s.doel) verplaats(S.items.find(i => i.id === s.b.dataset.item), s.b.dataset.d, s.doel.dataset.dag, s.doel.dataset.part, s.voor?.dataset.item);
 }
 document.addEventListener("pointerdown", e => {
   const b = e.target.closest(".chip[data-item]"); if (!b || e.button || sleep) return;
@@ -194,13 +198,37 @@ document.addEventListener("contextmenu", e => { if (sleep) e.preventDefault(); }
 document.addEventListener("dragstart", e => { if (e.target.closest?.(".chip")) e.preventDefault(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && sleep) stopSleep(); });
 
-function verplaats(i, d, naar, part) {
-  if (!i || (d === naar && i.part === part)) return;
+// Zet magneet i in dit vak voor magneet `voor` (leeg = achteraan).
+// Dingen die elke week terugkomen houden zo veel mogelijk hun nummer, zodat andere dagen niet mee veranderen.
+function volgorde(i, d, part, voor) {
+  const nu = PB.itemsOn(S, d, part), rij = nu.filter(x => x.id !== i.id), k = rij.findIndex(x => x.id === voor);
+  rij.splice(k < 0 ? rij.length : k, 0, i);
+  if (rij.every((x, n) => x.id === nu[n].id)) return null;
+  const vast = rij.filter(x => x.days), nr = new Map(vast.map(x => [x.id, x.sort]));
+  if (vast.some((x, n) => n && x.sort <= vast[n - 1].sort)) { const b = Math.min(...vast.map(x => x.sort)); vast.forEach((x, n) => nr.set(x.id, b + n)); }
+  for (let a = 0; a < rij.length; a++) {
+    if (nr.has(rij[a].id)) continue;
+    let z = a; while (z < rij.length && !nr.has(rij[z].id)) z++;      // losse dingen a..z-1 komen tussen twee vaste
+    const l = a ? nr.get(rij[a - 1].id) : null, r = z < rij.length ? nr.get(rij[z].id) : null, n = z - a;
+    for (let j = 0; j < n; j++) nr.set(rij[a + j].id, l !== null && r !== null ? l + (r - l) * (j + 1) / (n + 1) : l !== null ? l + j + 1 : r !== null ? r - n + j : j);
+    a = z - 1;
+  }
+  return rij.filter(x => nr.get(x.id) !== x.sort).map(x => () => PB.db.save("items", { sort: nr.get(x.id) }, { id: x.id }));
+}
+const bewaarVolgorde = (i, d, part, voor, tekst) => { const w = volgorde(i, d, part, voor); return w?.length ? doe(() => Promise.all(w.map(f => f())), tekst) : null; };
+
+function verplaats(i, d, naar, part, voor) {
+  if (!i) return;
+  if (d === naar && i.part === part) return bewaarVolgorde(i, d, part, voor, "Volgorde aangepast.");
   if (PB.itemsOn(S, naar, part).some(x => x.picto_id === i.picto_id && x.note === i.note)) return PB.toast("Die hangt daar al.");
   // Past de tijd niet bij het nieuwe dagdeel, dan gaat hij eraf
   const s = S.settings, t = PB.hm(i.at), grens = { ochtend: ["00:00", PB.hm(s.middag)], middag: [PB.hm(s.middag), PB.hm(s.avond)], avond: [PB.hm(s.avond), "24:00"] }[part];
   const at = t && t >= grens[0] && t < grens[1] ? i.at : null, extra = t && !at ? ` De tijd ${t} is eraf gehaald.` : "";
-  const ga = mode => doe(() => PB.db.move(i.id, d, naar, part, at, mode), "Verplaatst." + extra);
+  const ga = async mode => {
+    await doe(() => PB.db.move(i.id, d, naar, part, at, mode), "Verplaatst." + extra);
+    const n = PB.itemsOn(S, naar, part).find(x => x.picto_id === i.picto_id && x.note === i.note);      // kan een nieuw nummer hebben gekregen
+    if (n) await bewaarVolgorde(n, naar, part, voor, "Verplaatst." + extra);
+  };
   if (i.day) return ga("keer");
   const n = PB.DAYS[PB.dow(d)], n2 = PB.DAYS[PB.dow(naar)], dagen = WD.filter(x => i.days.includes(x));
   frm.innerHTML = `<h2>${esc(PB.label(S, i))}</h2><p>Naar ${n2}${part}. Voor wanneer geldt dat?</p>
