@@ -56,3 +56,4 @@ dialog form{padding:20px}dialog .blok{margin-top:16px}
 @media(max-width:1000px){.dagen{grid-template-columns:1fr}.dagkop{min-height:0}.dagvak .delen{display:grid;grid-template-columns:repeat(3,1fr)}.deel+.deel{border-left:1px solid var(--line)}}
 @media(max-width:620px){.dagvak .delen{grid-template-columns:1fr}.deel+.deel{border-left:0}}
 .af{display:flex;gap:8px;margin:2px 0;min-width:190px}.af b{white-space:nowrap;font-variant-numeric:tabular-nums}.af .door{color:var(--soft)}
+@media(max-width:760px){thead{display:none}table,tbody,tr,td{display:block}tr{padding:12px 14px;border-bottom:8px solid #eef1ec}td{padding:4px 0;border:0}td[data-l]::before{content:attr(data-l);display:block;font-size:14px;font-weight:800;color:var(--soft)}td:first-child b{display:inline-block;margin-right:8px;font-size:18px}td br{display:none}}
