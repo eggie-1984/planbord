@@ -198,6 +198,24 @@ end $$;
 revoke execute on function pb_move(uuid, date, date, text, time, text) from public, anon;
 grant execute on function pb_move(uuid, date, date, text, time, text) to authenticated;
 
+-- Iets van elke week op één dag anders maken: die dag wordt een los ding, de andere dagen blijven zoals ze zijn
+create or replace function pb_edit_day(p_item uuid, p_day date, p_row jsonb) returns void
+language plpgsql set search_path = public as $$
+declare it pb_items; nieuw uuid; naar date := coalesce((p_row->>'day')::date, p_day);
+begin
+  if not aq_is_admin() then raise exception 'Alleen beheer kan dit aanpassen'; end if;
+  select * into it from pb_items where id = p_item for update;
+  if not found then raise exception 'Deze magneet bestaat niet meer'; end if;
+  if it.days is null or p_day = any(it.skip) or not (extract(dow from p_day)::int = any(it.days)) then raise exception 'Deze dag is al los aangepast. Ververs de pagina.'; end if;
+  insert into pb_items (picto_id, note, part, at, day, from_day, tick, aq_task, sort)
+    values ((p_row->>'picto_id')::uuid, p_row->>'note', p_row->>'part', (p_row->>'at')::time, naar, naar, (p_row->>'tick')::boolean, p_row->>'aq_task', it.sort) returning id into nieuw;
+  update pb_items set skip = array_append(skip, p_day) where id = p_item;
+  if naar > aq_today() then delete from pb_done where item_id = p_item and day = p_day;
+  else update pb_done set item_id = nieuw, day = naar where item_id = p_item and day = p_day; end if;
+end $$;
+revoke execute on function pb_edit_day(uuid, date, jsonb) from public, anon;
+grant execute on function pb_edit_day(uuid, date, jsonb) to authenticated;
+
 -- Opmerking bij het gevoel, per dagdeel of voor de hele dag
 create table if not exists pb_notes (
   day date not null,
