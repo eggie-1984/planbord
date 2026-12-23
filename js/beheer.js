@@ -1,12 +1,13 @@
 // Beheer: week plannen, magneten maken, terugkijken en instellingen.
 {
 const $ = s => document.querySelector(s), esc = PB.esc, dlg = $("#dlg"), frm = $("#frm");
-let S = null, day = PB.today(), tab = "week", span = [], maand = PB.today().slice(0, 7) + "-01";
+let S = null, day = PB.today(), tab = "week", span = [], maand = PB.today().slice(0, 7) + "-01", kijk = false, kijkers = null;      // kijk = meekijker, kan niets veranderen
 const WD = [1, 2, 3, 4, 5, 6, 0], kort = d => PB.DAYS[d].slice(0, 2);
 
 const naast = n => { const [j, m] = maand.split("-").map(Number), t = new Date(j, m - 1 + n, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-01`; };   // eerste dag van een andere maand
 async function load() {
   const w = PB.week(day), back = PB.addDays(PB.today(), -27);
+  if (tab === "instellingen") haalKijkers();
   span = tab === "dagboek" ? [maand, PB.addDays(naast(1), -1)] : tab === "terugblik" ? [back, PB.today()] : [w[0], w[6]];
   try { S = await PB.db.load(...span); render(); } catch (e) { PB.toast("Laden lukte niet. " + (e.message || "")); }
 }
@@ -73,7 +74,30 @@ function instellingen() {
   const s = S.settings;
   return `<div class="kopregel"><h2>Instellingen</h2></div><form id="setf"><div class="vlak"><div class="velden"><div><label for="i-n">Naam op het bord</label><input id="i-n" name="kid_name" maxlength="30" required value="${esc(s.kid_name)}"></div>${PB.PARTS.map(p => `<div><label for="i-${p.id}">${p.n} begint om</label><input id="i-${p.id}" name="${p.id}" type="time" required value="${PB.hm(s[p.id])}"></div>`).join("")}</div></div>
   <div class="vlak"><h3>Maatjes</h3><p class="uit">De jongen en de robot boven het bord. Vul je een naam in, dan komt er een naambordje bij.</p><div class="velden"><div><label for="i-j">Naam van de jongen</label><input id="i-j" name="jongen" maxlength="20" value="${esc((s.texts || {}).jongen || "")}"></div><div><label for="i-r">Naam van de robot</label><input id="i-r" name="robot" maxlength="20" value="${esc((s.texts || {}).robot || "")}"></div></div></div>
-  <div class="vlak"><h3>Teksten</h3><p class="uit">Schrijf {naam} op de plek waar de naam moet komen. Maak je een vak leeg, dan komt de standaardtekst terug.</p>${TX.map(([k, l, r]) => `<div style="margin-top:12px"><label for="t-${k}">${l}</label><textarea id="t-${k}" name="t-${k}" rows="${r}">${esc((s.texts || {})[k] || PB.TEXTS[k])}</textarea></div>`).join("")}</div><button class="btn">Bewaren</button> <button class="btn licht" type="button" data-do="uitloggen">Uitloggen</button><p class="uit" style="margin-top:12px">Uitloggen geldt op dit apparaat ook voor de aquarium-app.</p></form>`;
+  <div class="vlak"><h3>Teksten</h3><p class="uit">Schrijf {naam} op de plek waar de naam moet komen. Maak je een vak leeg, dan komt de standaardtekst terug.</p>${TX.map(([k, l, r]) => `<div style="margin-top:12px"><label for="t-${k}">${l}</label><textarea id="t-${k}" name="t-${k}" rows="${r}">${esc((s.texts || {})[k] || PB.TEXTS[k])}</textarea></div>`).join("")}</div><button class="btn">Bewaren</button> <button class="btn licht" type="button" data-do="uitloggen">Uitloggen</button><p class="uit" style="margin-top:12px">Uitloggen geldt op dit apparaat ook voor de aquarium-app.</p></form>
+  <section class="vlak" style="margin-top:14px"><h3>Meekijkers</h3><p class="uit">Een meekijker, zoals een begeleider, ziet de week, het dagboek en de terugblik. Veranderen kan niet en het aquarium blijft dicht.</p><div id="kijkers">${kijkLijst()}</div><button class="btn" type="button" data-kijker="">Meekijker toevoegen</button></section>`;
+}
+const kijkLijst = () => kijkers ? kijkers.map(k => `<div class="kijker"><div><b>${esc(k.name)}</b><small>${esc(k.email)}</small></div><button class="btn licht" type="button" data-kijker="${esc(k.email)}">Aanpassen</button></div>`).join("") || "<p>Er kijkt nog niemand mee.</p>" : "<p>Laden…</p>";
+async function haalKijkers() {
+  let h; try { kijkers = (await PB.db.kijkers({ action: "list" })).viewers; h = kijkLijst(); } catch (e) { h = `<p>De meekijkers laden lukte niet: ${esc(e.message)}</p>`; }
+  if ($("#kijkers")) $("#kijkers").innerHTML = h;
+}
+function kijkerForm(k) {
+  frm.innerHTML = `<h2>${k ? "Meekijker aanpassen" : "Meekijker toevoegen"}</h2>
+  <div class="blok"><label for="k-n">Naam</label><input id="k-n" name="naam" maxlength="40" required value="${esc(k?.name || "")}"></div>
+  <div class="blok"><label for="k-m">E-mail</label><input id="k-m" name="mail" type="email" autocomplete="off" required ${k ? "readonly" : ""} value="${esc(k?.email || "")}"></div>
+  <div class="blok"><label for="k-w">${k ? "Nieuw wachtwoord (leeg laten = niet veranderen)" : "Wachtwoord, minstens 8 tekens"}</label><input id="k-w" name="ww" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="8" ${k ? "" : "required"}></div>
+  <p class="err" role="alert"></p><div class="knoppen"><button class="btn">Bewaren</button><button class="btn licht" type="button" data-sluit>Annuleren</button>${k ? '<button class="btn weg" type="button" data-kweg>Verwijderen</button>' : ""}</div>`;
+  const stuur = async (body, klaar) => {
+    const b = [...frm.querySelectorAll("button")]; b.forEach(x => x.disabled = true); frm.querySelector(".err").textContent = "";
+    try { const a = await PB.db.kijkers(body); dlg.close(); PB.toast(a.existing ? "Bewaard. Dit account bestond al en houdt het eigen wachtwoord." : klaar); haalKijkers(); }
+    catch (e) { frm.querySelector(".err").textContent = "Dat lukte niet: " + e.message; }
+    b.forEach(x => x.disabled = false);
+  };
+  frm.onchange = null;
+  frm.onsubmit = e => { e.preventDefault(); stuur({ action: "save", name: frm.naam.value.trim(), email: frm.mail.value.trim().toLowerCase(), password: frm.ww.value }, "Bewaard."); };
+  frm.onclick = e => { const b = e.target.closest("[data-kweg]"); if (b && zeker(b)) stuur({ action: "remove", email: k.email }, "Verwijderd. Meekijken kan niet meer."); };
+  dlg.showModal();
 }
 
 // ---------- Venster: iets op het bord ----------
@@ -199,7 +223,7 @@ function stopSleep(gelukt) {
   if (gelukt && s.doel) verplaats(S.items.find(i => i.id === s.b.dataset.item), s.b.dataset.d, s.doel.dataset.dag, s.doel.dataset.part, s.voor?.dataset.item);
 }
 document.addEventListener("pointerdown", e => {
-  const b = e.target.closest(".chip[data-item]"); if (!b || e.button || sleep) return;
+  const b = e.target.closest(".chip[data-item]"); if (kijk || !b || e.button || sleep) return;
   sleep = { b, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId, touch: e.pointerType === "touch", los: false };
   if (sleep.touch) sleep.t = setTimeout(pak, 350);
 });
@@ -257,12 +281,13 @@ function verplaats(i, d, naar, part, voor) {
 
 // ---------- Klikken ----------
 document.addEventListener("click", e => {
-  if (netGesleept) return;
+  if (netGesleept || (kijk && !e.target.closest("[data-do=vorige],[data-do=volgende],[data-do=nu]"))) return;
   const q = s => e.target.closest(s); let b;
   if (q("[data-sluit]")) dlg.close();
   else if (b = q("[data-nieuw]")) itemForm({ part: b.dataset.nieuw, tick: true }, b.dataset.d);
   else if (b = q("[data-item]")) itemForm(S.items.find(i => i.id === b.dataset.item), b.dataset.d);
   else if (b = q("[data-picto]")) pictoForm(S.pictos.find(p => p.id === b.dataset.picto));
+  else if (b = q("[data-kijker]")) kijkerForm((kijkers || []).find(k => k.email === b.dataset.kijker));
   else if (b = q("[data-titel]")) titelForm(b.dataset.titel);
   else if (b = q("[data-do]")) ({
     vorige: () => { day = PB.addDays(day, -7); load(); }, volgende: () => { day = PB.addDays(day, 7); load(); }, nu: () => { day = PB.today(); load(); },
@@ -276,13 +301,15 @@ document.addEventListener("submit", e => {
   for (const k of ["jongen", "robot"]) if (f[k].value.trim()) texts[k] = f[k].value.trim();
   doe(() => PB.db.save("settings", { kid_name: f.kid_name.value.trim() || "kanjer", ochtend: f.ochtend.value, middag: f.middag.value, avond: f.avond.value, texts }, { id: 1 }));
 });
-function route() { const t = location.hash.slice(1); tab = ["week", "magneten", "dagboek", "terugblik", "instellingen"].includes(t) ? t : "week"; }
+function route() { const t = location.hash.slice(1); tab = ["week", "magneten", "dagboek", "terugblik", "instellingen"].includes(t) && !(kijk && ["magneten", "instellingen"].includes(t)) ? t : "week"; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-maand]"); if (b) { maand = naast(+b.dataset.maand); load(); } });
 addEventListener("hashchange", () => { route(); if (S) load(); });
 async function start() {
   const me = await PB.gate(true, start); if (!me) return;
   if (me.offline) { $("#main").hidden = false; $("#main").innerHTML = '<p class="vlak">Geen verbinding. Open de pagina opnieuw als er weer internet is.</p>'; return; }
-  $("#nav").hidden = $("#main").hidden = false; if (PB.DEMO) $("#naarBord").href = "index.html?demo"; route(); await load();
+  kijk = !!me.kijker; document.body.classList.toggle("kijk", kijk);
+  if (kijk) { const b = $("#naarBord"); b.textContent = "Uitloggen"; b.href = "#"; b.onclick = async e => { e.preventDefault(); await PB.db.logout(); location.reload(); }; }
+  $("#nav").hidden = $("#main").hidden = false; if (PB.DEMO && !kijk) $("#naarBord").href = "index.html?demo"; route(); await load();
   if (!volgt) { volgt = true; PB.db.volg(ververs).catch(() => { volgt = false; }); }
   if (tab === "week" && innerWidth <= 1000) $(".dagvak.nu")?.scrollIntoView({ block: "start" });
 }

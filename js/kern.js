@@ -57,16 +57,24 @@
   const sb = DEMO || !window.supabase ? null : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY);
   const ok = r => { if (r.error) throw r.error; return r.data; };
 
+  let kijkt = false;      // meekijker: alleen lezen, en geen toegang tot het aquarium zelf
   const live = {
     async me() {
       const { data } = await sb.auth.getSession();
       if (!data.session) return null;
       const me = ok(await sb.rpc("aq_me"))[0];
-      if (!me) return { mag: false, name: "" };
+      if (!me) { const n = ok(await sb.rpc("pb_viewer")); kijkt = !!n; return { mag: false, kijker: kijkt, name: n || "" }; }
+      kijkt = false;
       return { name: me.name, beheer: me.role === "beheer", mag: ok(await sb.rpc("pb_may")) };
     },
     login: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
     logout: () => sb.auth.signOut(),
+    // Meekijkers beheren: list, save of remove
+    kijkers: async body => {
+      const { data, error } = await sb.functions.invoke("pb-viewers", { body });
+      if (error) { let m; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "geen verbinding"); }
+      return data;
+    },
     // Roept f aan zodra er op een ander apparaat iets verandert (en na opnieuw verbinden)
     async volg(f) {
       let t; const straks = () => { clearTimeout(t); t = setTimeout(f, 150); };
@@ -84,9 +92,9 @@
         sb.from("pb_done").select("item_id,day,done_at,done_by").gte("day", from).lte("day", to),
         sb.from("pb_moods").select("day,part,mood").gte("day", from).lte("day", to),
         sb.from("pb_days").select("*").gte("day", from).lte("day", to),
-        sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name,prev_due,prev_override").gte("done_on", from).lte("done_on", to),
+        kijkt ? sb.rpc("pb_aq_done", { p_from: from, p_to: to }) : sb.from("aq_completions").select("task_id,done_on,done_at,done_by_name,prev_due,prev_override").gte("done_on", from).lte("done_on", to),
         sb.from("pb_mood_log").select("day,part,mood,set_at,set_by").gte("day", from).lte("day", to).order("set_at"),   // alleen beheer krijgt hier iets terug
-        sb.from("aq_tasks").select("id,title,kind,days,due_date,due_override,created_at").eq("active", true),
+        kijkt ? sb.rpc("pb_aq_tasks") : sb.from("aq_tasks").select("id,title,kind,days,due_date,due_override,created_at").eq("active", true),
         sb.from("pb_notes").select("day,part,note,set_at,set_by").gte("day", from).lte("day", to)
       ])).map(ok);
       return pack(st, pi, it, dn, mo, da, aq, ml, tk, no);
@@ -146,7 +154,8 @@
     const put = () => localStorage.setItem(K, JSON.stringify(D));
     const hit = (r, m) => Object.entries(m).every(([k, v]) => r[k] === v);
     return {
-      me: async () => ({ name: "Voorbeeld", beheer: true, mag: true }), login: async () => {}, volg: async () => {}, logout: async () => { localStorage.removeItem(K); },
+      me: async () => new URLSearchParams(location.search).has("kijk") ? { name: "Meekijker", kijker: true, mag: false } : { name: "Voorbeeld", beheer: true, mag: true },
+      kijkers: async b => { D.kijkers ||= []; if (b.action !== "list") D.kijkers = D.kijkers.filter(x => x.email !== b.email); if (b.action === "save") D.kijkers.push({ email: b.email, name: b.name }); put(); return { viewers: D.kijkers }; }, login: async () => {}, volg: async () => {}, logout: async () => { localStorage.removeItem(K); },
       load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || [], [], c.notes || []); },
       note: async (day, part, note) => { D.notes = (D.notes || []).filter(x => x.day !== day || x.part !== part); if (note) D.notes.push({ day, part, note, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
       toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
@@ -183,7 +192,7 @@
     if (!DEMO && !sb) return show("De app kan nu niet laden. Heb je internet?");
     let me; try { me = await PB.db.me(); } catch (e) { return { offline: true }; }
     if (!me) return show();
-    if (!me.mag || (needAdmin && !me.beheer)) return show(needAdmin ? "Dit account is geen beheerder." : "Dit bord hoort bij een ander account.");
+    if (needAdmin ? !me.beheer && !me.kijker : !me.mag) return show(needAdmin ? "Dit account is geen beheerder." : me.kijker ? "Jij kijkt mee via de beheerpagina." : "Dit bord hoort bij een ander account.");
     box.hidden = true; return me;
   }
 
