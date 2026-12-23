@@ -256,9 +256,31 @@ async function start() {
     history.replaceState(null, "", location.pathname);
     const v = volgende()[0]; if (v && S.roep?.[v.id + "|" + PB.today()]) wijsAan(v.id);
   }
+  if (!me.beheer || PB.DEMO) bel();
   if (!volgt) { volgt = true; PB.db.volg(load).catch(() => { volgt = false; }); }
 }
 let volgt = false;
+// Komt er een melding binnen terwijl het bord open staat, dan roept de robot
+navigator.serviceWorker?.addEventListener("message", e => {
+  if (e.data?.type !== "pb-melding" || document.hidden || !geluid) return;
+  const a = new Audio("geluid/melding.wav"); a.volume = .8; a.play().catch(() => {});
+});
+// Vraagt op Jaydens apparaat of er meldingen mogen komen. "Nu niet" = een week niet meer vragen.
+async function bel() {
+  try {
+    if (!S?.settings.remind_on || store.get("belNiet", "") > PB.today()) return;
+    if (await PB.meldStand() !== "uit") return;
+    $("#bel span").textContent = PB.text(S, "belknop"); $("#bel").hidden = false;
+  } catch (e) {}
+}
+$("#bel").onclick = async e => {
+  const b = e.target.closest("[data-bel]"); if (!b) return;
+  if (b.dataset.bel === "nee") { store.set("belNiet", PB.addDays(PB.today(), 7)); $("#bel").hidden = true; return; }
+  b.disabled = true;
+  try { const ok = await PB.meldAan(); $("#bel").hidden = true; PB.toast(ok ? "Goed zo! Ik help je onthouden." : "Oké, dan stuur ik geen meldingen."); }
+  catch (x) { PB.toast("Dat lukte niet. Probeer het straks nog eens."); }
+  b.disabled = false;
+};
 geluidKnop(); lucht("middag"); start();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load(); });
 addEventListener("online", () => S && load());

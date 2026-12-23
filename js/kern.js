@@ -27,6 +27,8 @@
     vraag: "Hoe voel je je {dagdeel}?",
     vraagdag: "Hoe was je hele dag?",
     noteer: "Iets erbij schrijven",
+    herinner: "Hoi {naam}! Er staat nog iets op je planbord.",      // zelfde standaardtekst als in pb_send_reminder
+    belknop: "Zal ik je helpen onthouden wat je nog moet doen?",
     blij: "Fijn dat het goed gaat!",
     gaat: "Oké. Dank je wel dat je het laat weten.",
     boos: "Dat is vervelend. Dat mag. Wil je er met iemand over praten?"
@@ -101,6 +103,9 @@
     },
     toggle: async (item, day, on) => ok(await sb.rpc("pb_toggle", { p_item: item, p_day: day, p_done: on })),
     mood: async (day, mood, part) => ok(await sb.rpc("pb_mood", { p_day: day, p_mood: mood, p_part: part || "dag" })),
+    bewaarMelding: async sub => ok(await sb.rpc("pb_save_sub", { p_sub: sub })),
+    aantalMeldingen: async () => ok(await sb.rpc("pb_push_count")),
+    testMelding: async () => ok(await sb.rpc("pb_remind_test")),
     note: async (day, part, note) => ok(await sb.rpc("pb_note", { p_day: day, p_part: part, p_note: note })),
     move: async (item, day, to, part, at, mode) => ok(await sb.rpc("pb_move", { p_item: item, p_day: day, p_to: to, p_part: part, p_at: at, p_mode: mode })),
     async save(table, row, match) {
@@ -147,7 +152,7 @@
       const items = [it("aankleden", "ochtend", { days: all }), it("tanden", "ochtend", { days: all, sort: 1 }), it("vissen", "middag", { days: all }), it("huiswerk", "middag", { days: [2, 4], at: "15:30" }),
         it("scouting", "avond", { days: [2], at: "19:00" }), it("douchen", "avond", { days: [1, 3, 4, 6] }), it("bezoek", "middag", { day: addDays(m, 2), tick: false, note: "Oma komt" }), it(null, "middag", { day: addDays(m, 4), tick: false, note: "taart bakken" }), it("tas", "avond", { days: [1, 4] })];
       const done = []; for (const i of items) for (const d of week(m)) if (i.tick && d < today() && occurs(i, d)) done.push({ item_id: i.id, day: d });
-      return { settings: { kid_name: "kanjer", ochtend: "06:00", middag: "12:00", avond: "17:30", texts: {} }, pictos: names.map(([name, art, scene], i) => ({ id: art, name, art, emoji: null, image: null, scene: scene || art, sort: i, active: true })), items, done, moods: [], days: [{ day: addDays(m, 5), title: "Feestdag" }] };
+      return { settings: { kid_name: "kanjer", ochtend: "06:00", middag: "12:00", avond: "17:30", remind_on: true, remind_at: "18:34", texts: {} }, pictos: names.map(([name, art, scene], i) => ({ id: art, name, art, emoji: null, image: null, scene: scene || art, sort: i, active: true })), items, done, moods: [], days: [{ day: addDays(m, 5), title: "Feestdag" }] };
     }
     let D; try { D = JSON.parse(localStorage.getItem(K)); } catch (e) {}
     D = D || fresh();
@@ -155,7 +160,7 @@
     const hit = (r, m) => Object.entries(m).every(([k, v]) => r[k] === v);
     return {
       me: async () => new URLSearchParams(location.search).has("kijk") ? { name: "Meekijker", kijker: true, mag: false } : { name: "Voorbeeld", beheer: true, mag: true },
-      kijkers: async b => { D.kijkers ||= []; if (b.action !== "list") D.kijkers = D.kijkers.filter(x => x.email !== b.email); if (b.action === "save") D.kijkers.push({ email: b.email, name: b.name }); put(); return { viewers: D.kijkers }; }, login: async () => {}, volg: async () => {}, logout: async () => { localStorage.removeItem(K); },
+      kijkers: async b => { D.kijkers ||= []; if (b.action !== "list") D.kijkers = D.kijkers.filter(x => x.email !== b.email); if (b.action === "save") D.kijkers.push({ email: b.email, name: b.name }); put(); return { viewers: D.kijkers }; }, login: async () => {}, volg: async () => {}, bewaarMelding: async () => {}, aantalMeldingen: async () => 1, testMelding: async () => {}, logout: async () => { localStorage.removeItem(K); },
       load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || [], [], c.notes || []); },
       note: async (day, part, note) => { D.notes = (D.notes || []).filter(x => x.day !== day || x.part !== part); if (note) D.notes.push({ day, part, note, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },
       toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
@@ -196,11 +201,29 @@
     box.hidden = true; return me;
   }
 
+  // ---------- Meldingen ----------
+  // "aan", "uit" (kan nog aan), "geblokkeerd" of "niet" (kan hier niet, op een iPhone eerst op het beginscherm zetten)
+  async function meldStand() {
+    if (DEMO) return new URLSearchParams(location.search).get("bel") || "niet";
+    if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) || !cfg.VAPID_PUBLIC_KEY) return "niet";
+    if (Notification.permission === "denied") return "geblokkeerd";
+    const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+    if (sub && Notification.permission === "granted") { await PB.db.bewaarMelding(sub.toJSON()); return "aan"; }
+    return "uit";
+  }
+  async function meldAan() {
+    if (DEMO) return true;
+    if (await Notification.requestPermission() !== "granted") return false;
+    const s = cfg.VAPID_PUBLIC_KEY.replace(/-/g, "+").replace(/_/g, "/"), reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(s + "=".repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0)) });
+    await PB.db.bewaarMelding(sub.toJSON()); return true;
+  }
+
   function toast(m) {
     let t = document.querySelector(".toast"); if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.append(t); }
     t.textContent = m; t.classList.add("on"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 3200);
   }
   if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
 
-  window.PB = { today, addDays, dow, monday, week, DAYS, cap, dayName, nice, hm, esc, PARTS, GEVOEL, TEXTS, text, compliment, occurs, itemsOn, isDone, picto, label, nowPart, DEMO, db: DEMO ? demo : live, gate, toast };
+  window.PB = { today, addDays, dow, monday, week, DAYS, cap, dayName, nice, hm, esc, PARTS, GEVOEL, TEXTS, text, compliment, occurs, itemsOn, isDone, picto, label, nowPart, DEMO, db: DEMO ? demo : live, gate, toast, meldStand, meldAan };
 })();

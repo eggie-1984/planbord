@@ -7,7 +7,7 @@ const WD = [1, 2, 3, 4, 5, 6, 0], kort = d => PB.DAYS[d].slice(0, 2);
 const naast = n => { const [j, m] = maand.split("-").map(Number), t = new Date(j, m - 1 + n, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-01`; };   // eerste dag van een andere maand
 async function load() {
   const w = PB.week(day), back = PB.addDays(PB.today(), -27);
-  if (tab === "instellingen") haalKijkers();
+  if (tab === "instellingen") { haalKijkers(); telMeldingen(); }
   span = tab === "dagboek" ? [maand, PB.addDays(naast(1), -1)] : tab === "terugblik" ? [back, PB.today()] : [w[0], w[6]];
   try { S = await PB.db.load(...span); render(); } catch (e) { PB.toast("Laden lukte niet. " + (e.message || "")); }
 }
@@ -69,13 +69,22 @@ function terugblik() {
   }
   return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Afgevinkt om</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
 }
-const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["aquarium", "Als alles in de aquarium-app klaar is (ook te zien in de aquarium-app)", 2], ["aqrest", "Herinnering als hij de magneet verzet en het aquarium nog niet klaar is", 2], ["vraag", "Vraag bij de gezichtjes. {dagdeel} wordt vanochtend, vanmiddag of vanavond", 1], ["vraagdag", "Vraag over de hele dag", 1], ["noteer", "Knop om iets bij het gevoel te schrijven", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
+const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["aquarium", "Als alles in de aquarium-app klaar is (ook te zien in de aquarium-app)", 2], ["aqrest", "Herinnering als hij de magneet verzet en het aquarium nog niet klaar is", 2], ["vraag", "Vraag bij de gezichtjes. {dagdeel} wordt vanochtend, vanmiddag of vanavond", 1], ["vraagdag", "Vraag over de hele dag", 1], ["herinner", "Titel van de herinnering aan het einde van de dag", 1], ["belknop", "Vraag op het bord om meldingen aan te zetten", 1], ["noteer", "Knop om iets bij het gevoel te schrijven", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
 function instellingen() {
   const s = S.settings;
   return `<div class="kopregel"><h2>Instellingen</h2></div><form id="setf"><div class="vlak"><div class="velden"><div><label for="i-n">Naam op het bord</label><input id="i-n" name="kid_name" maxlength="30" required value="${esc(s.kid_name)}"></div>${PB.PARTS.map(p => `<div><label for="i-${p.id}">${p.n} begint om</label><input id="i-${p.id}" name="${p.id}" type="time" required value="${PB.hm(s[p.id])}"></div>`).join("")}</div></div>
   <div class="vlak"><h3>Maatjes</h3><p class="uit">De jongen en de robot boven het bord. Vul je een naam in, dan komt er een naambordje bij.</p><div class="velden"><div><label for="i-j">Naam van de jongen</label><input id="i-j" name="jongen" maxlength="20" value="${esc((s.texts || {}).jongen || "")}"></div><div><label for="i-r">Naam van de robot</label><input id="i-r" name="robot" maxlength="20" value="${esc((s.texts || {}).robot || "")}"></div></div></div>
+  <div class="vlak"><h3>Herinnering</h3><p class="uit">Staat er op dit tijdstip nog iets op ✗, dan krijgt ${esc(s.kid_name)} één melding met wat er nog open staat.</p>
+  <label class="vink"><input type="checkbox" name="remind_on" ${s.remind_on ? "checked" : ""}>Herinnering sturen</label><div class="velden" style="margin-top:8px"><div><label for="i-h">Hoe laat</label><input id="i-h" name="remind_at" type="time" required value="${PB.hm(s.remind_at)}"></div></div>
+  <p id="meldn" role="status">${meldTekst}</p><button class="btn licht" type="button" data-do="testmelding">Testmelding sturen</button> <button class="btn licht" type="button" data-do="luister">Geluid beluisteren</button><p class="uit" style="margin:10px 0 0">De robotstem klinkt als het bord open staat. Staat het dicht, dan hoor je het gewone meldingsgeluid van het apparaat.</p></div>
   <div class="vlak"><h3>Teksten</h3><p class="uit">Schrijf {naam} op de plek waar de naam moet komen. Maak je een vak leeg, dan komt de standaardtekst terug.</p>${TX.map(([k, l, r]) => `<div style="margin-top:12px"><label for="t-${k}">${l}</label><textarea id="t-${k}" name="t-${k}" rows="${r}">${esc((s.texts || {})[k] || PB.TEXTS[k])}</textarea></div>`).join("")}</div><button class="btn">Bewaren</button> <button class="btn licht" type="button" data-do="uitloggen">Uitloggen</button><p class="uit" style="margin-top:12px">Uitloggen geldt op dit apparaat ook voor de aquarium-app.</p></form>
   <section class="vlak" style="margin-top:14px"><h3>Meekijkers</h3><p class="uit">Een meekijker, zoals een begeleider, ziet de week, het dagboek en de terugblik. Veranderen kan niet en het aquarium blijft dicht.</p><div id="kijkers">${kijkLijst()}</div><button class="btn" type="button" data-kijker="">Meekijker toevoegen</button></section>`;
+}
+let meldTekst = "Even kijken…";
+async function telMeldingen() {
+  try { const n = await PB.db.aantalMeldingen(); meldTekst = n ? `Meldingen staan aan op ${n} ${n === 1 ? "apparaat" : "apparaten"}.` : "Meldingen staan nog nergens aan. Open het bord op het apparaat van " + esc(S?.settings.kid_name || "je kind") + " en tik daar op Ja, graag."; }
+  catch (e) { meldTekst = "Ik kan nu niet zien of de meldingen aan staan."; }
+  if ($("#meldn")) $("#meldn").innerHTML = meldTekst;
 }
 const kijkLijst = () => kijkers ? kijkers.map(k => `<div class="kijker"><div><b>${esc(k.name)}</b><small>${esc(k.email)}</small></div><button class="btn licht" type="button" data-kijker="${esc(k.email)}">Aanpassen</button></div>`).join("") || "<p>Er kijkt nog niemand mee.</p>" : "<p>Laden…</p>";
 async function haalKijkers() {
@@ -306,7 +315,11 @@ document.addEventListener("click", e => {
   else if (b = q("[data-titel]")) titelForm(b.dataset.titel);
   else if (b = q("[data-do]")) ({
     vorige: () => { day = PB.addDays(day, -7); load(); }, volgende: () => { day = PB.addDays(day, 7); load(); }, nu: () => { day = PB.today(); load(); },
-    kopie: () => kopieer().catch(x => PB.toast("Dat lukte niet: " + x.message)), magneet: () => pictoForm({}), uitloggen: async () => { await PB.db.logout(); location.reload(); }
+    kopie: () => kopieer().catch(x => PB.toast("Dat lukte niet: " + x.message)), magneet: () => pictoForm({}), luister: () => new Audio("geluid/melding.wav").play().catch(() => PB.toast("Het geluid speelt niet af.")),
+    testmelding: async () => {
+      try { if (!await PB.db.aantalMeldingen()) return PB.toast("Zet eerst op het bord de meldingen aan."); await PB.db.testMelding(); PB.toast("Testmelding verstuurd."); }
+      catch (x) { PB.toast("Dat lukte niet: " + x.message); }
+    }, uitloggen: async () => { await PB.db.logout(); location.reload(); }
   })[b.dataset.do]();
 });
 document.addEventListener("submit", e => {
@@ -314,7 +327,7 @@ document.addEventListener("submit", e => {
   if (!(f.ochtend.value < f.middag.value && f.middag.value < f.avond.value)) return PB.toast("Zet de tijden op volgorde: ochtend, middag, avond.");
   const texts = Object.fromEntries(TX.map(([k]) => [k, f["t-" + k].value.trim()]).filter(([k, v]) => v && v !== PB.TEXTS[k]));
   for (const k of ["jongen", "robot"]) if (f[k].value.trim()) texts[k] = f[k].value.trim();
-  doe(() => PB.db.save("settings", { kid_name: f.kid_name.value.trim() || "kanjer", ochtend: f.ochtend.value, middag: f.middag.value, avond: f.avond.value, texts }, { id: 1 }));
+  doe(() => PB.db.save("settings", { kid_name: f.kid_name.value.trim() || "kanjer", ochtend: f.ochtend.value, middag: f.middag.value, avond: f.avond.value, remind_on: f.remind_on.checked, remind_at: f.remind_at.value, texts }, { id: 1 }));
 });
 function route() { const t = location.hash.slice(1); tab = ["week", "magneten", "dagboek", "terugblik", "instellingen"].includes(t) && !(kijk && ["magneten", "instellingen"].includes(t)) ? t : "week"; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-maand]"); if (b) { maand = naast(+b.dataset.maand); load(); } });
