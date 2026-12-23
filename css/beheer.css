@@ -1,0 +1,57 @@
+:root{--knop:#4a5542}
+body{background:#eef1ec}
+.in{max-width:1280px;margin:0 auto;padding-inline:max(2.5vw,14px)}
+header{background:#4a5542;color:#fff;padding-top:max(14px,env(safe-area-inset-top));position:sticky;top:0;z-index:10}
+header>.in:first-child{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:8px}
+h1{font-size:24px}h2{font-size:23px}h3{font-size:18px}
+header .btn{min-height:40px;padding:6px 14px}
+nav{display:flex;overflow-x:auto;gap:4px}
+nav a{color:#e3e9de;text-decoration:none;font-weight:800;padding:10px 14px;border-bottom:4px solid transparent;white-space:nowrap}
+nav a[aria-current]{color:#fff;border-color:#ffd76a}
+main{padding-block:20px 60px}
+.kopregel{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.kopregel h2{margin-right:auto}
+.pijl{width:46px;padding:0;font-size:22px}
+.dagen{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:start}
+.dagvak{background:#fff;border-radius:12px;overflow:hidden}
+.dagvak{scroll-margin-top:120px}.dagvak.nu{outline:3px solid #ffbf2f}
+.dagkop{padding:10px;background:#dfe5da;min-height:88px;position:relative}
+.dagkop b{display:block;font-size:17px}.dagkop .datum{font-size:14px;color:#46513f}
+.dagkop button{border:0;background:none;padding:4px 0;font-size:15px;color:#1f5fae;font-weight:700;text-align:left;min-height:32px}
+.dagkop button.stift,.stift{font:400 20px/1.15 "Patrick Hand",cursive;color:#17191c}
+.dagkop svg{position:absolute;right:8px;top:8px;width:28px}
+.deel{padding:8px;border-top:1px solid var(--line)}
+.deel>span{font-size:14px;font-weight:800;color:var(--soft);display:block;margin-bottom:4px}
+.chip{display:flex;align-items:center;gap:7px;width:100%;border:1px solid var(--line);background:#fff;border-radius:10px;padding:5px 6px;margin-bottom:5px;text-align:left;min-height:44px;font-weight:700;font-size:14px;line-height:1.2}
+.chip:hover{border-color:#93a3ad;background:#f7f9f6}
+.chip>svg,.chip>img,.chip>.emo{width:30px;height:30px;flex:none;object-fit:cover;border-radius:6px;font-size:24px}
+.chip span.t{flex:1;overflow-wrap:break-word;hyphens:auto}
+.chip small{display:block;font-weight:400;color:var(--soft);font-size:13px}
+.chip .ok{color:var(--ok);font-weight:800;font-size:18px}
+.plus{width:100%;border:1px dashed #93a3ad;background:none;border-radius:10px;min-height:40px;font-weight:700;color:var(--soft);font-size:14px}
+.plus:hover{background:#f3f6f1;color:var(--ink)}
+.raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kaart{background:#fff;border:0;border-radius:12px;padding:14px 10px;text-align:center;font-weight:800}
+.kaart:hover{outline:2px solid #93a3ad}
+.kaart svg,.kaart img,.kaart .emo{width:78px;height:78px;display:block;margin:0 auto 8px;object-fit:cover;border-radius:50%;font-size:62px}
+.kaart small{display:block;font-weight:400;color:var(--soft);font-size:14px}
+.vlak{background:#fff;border-radius:12px;padding:18px;margin-bottom:14px;max-width:760px}
+.velden{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.uit{color:var(--soft);font-size:15px;margin:4px 0 12px;max-width:65ch}
+table{border-collapse:collapse;width:100%;background:#fff;border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+td svg{width:34px;display:block}
+dialog{border:0;border-radius:18px;padding:0;width:min(620px,94vw);max-height:92vh;color:inherit}
+dialog::backdrop{background:rgba(25,35,30,.6)}
+dialog form{padding:20px}dialog .blok{margin-top:16px}
+.pk{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;max-height:236px;overflow-y:auto;padding:4px;margin:0;border:0}
+.pk label{margin:0;text-align:center;font-size:13px;line-height:1.15;border:2px solid transparent;border-radius:10px;padding:6px 2px;cursor:pointer;background:#f4f6f3}
+.pk label:has(:checked){border-color:#1f5fae;background:#e8f0fa}.pk label:has(:focus-visible){outline:3px solid #1f5fae}
+.pk input{position:absolute;opacity:0;pointer-events:none}
+.pk svg,.pk img,.pk .emo{width:46px;height:46px;display:block;margin:0 auto 3px;object-fit:cover;border-radius:8px;font-size:38px}
+.vink{display:flex;gap:9px;align-items:center;min-height:44px;margin:0}
+.vink input,.wd input{width:22px;height:22px;accent-color:#1f5fae;flex:none}
+.wd{display:flex;flex-wrap:wrap;gap:6px}.wd label{display:flex;gap:6px;align-items:center;background:#f4f6f3;border-radius:9px;padding:8px 10px;margin:0;min-height:44px}
+.knoppen{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+@media(max-width:1000px){.dagen{grid-template-columns:1fr}.dagkop{min-height:0}.dagvak .delen{display:grid;grid-template-columns:repeat(3,1fr)}.deel+.deel{border-left:1px solid var(--line)}}
+@media(max-width:620px){.dagvak .delen{grid-template-columns:1fr}.deel+.deel{border-left:0}}

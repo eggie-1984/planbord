@@ -1,0 +1,21 @@
+/* Gedeeld door bord en beheer */
+[hidden]{display:none!important}
+:root{color-scheme:light;--ink:#20303a;--soft:#4d616d;--line:#d5dde1;--groen:#6d7762;--roest:#b5502f;--blauw:#1f5fae;--rood:#c93f33;--ok:#2f8a4e;--knop:#1f5fae;--vlak:#fff}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-tap-highlight-color:transparent}
+body{margin:0;color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.15;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blauw);outline-offset:3px}
+.btn{font-weight:800;min-height:46px;padding:10px 22px;border:0;border-radius:12px;background:var(--knop);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn:hover{filter:brightness(1.1)}.btn:active{transform:translateY(1px)}.btn:disabled{opacity:.5}
+.btn.licht{background:#e7eef3;color:var(--ink)}.btn.weg{background:#fbe7e4;color:#9d2a20}
+input:not([type=checkbox],[type=radio]),select,textarea{width:100%;padding:10px 12px;min-height:46px;border-radius:10px;border:1px solid #93a3ad;background:#fff}
+label,.lab{display:block;font-weight:700;font-size:15px;margin:0 0 4px}
+.err{color:#a92d22;font-weight:700;min-height:1.5em;margin:8px 0}
+#login{width:min(420px,92vw);margin:6vh auto;background:#fff;border-radius:18px;padding:22px}
+#login p{margin:4px 0 14px;color:var(--soft)}#login label{margin-top:12px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#20303a;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:70;width:max-content;max-width:90vw;transition:.25s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.emo{line-height:1;display:block}
