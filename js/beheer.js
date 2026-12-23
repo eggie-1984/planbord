@@ -178,8 +178,12 @@ async function start() {
   const me = await PB.gate(true, start); if (!me) return;
   if (me.offline) { $("#main").hidden = false; $("#main").innerHTML = '<p class="vlak">Geen verbinding. Open de pagina opnieuw als er weer internet is.</p>'; return; }
   $("#nav").hidden = $("#main").hidden = false; if (PB.DEMO) $("#naarBord").href = "index.html?demo"; route(); await load();
+  if (!volgt) { volgt = true; PB.db.volg(ververs).catch(() => { volgt = false; }); }
   if (tab === "week" && innerWidth <= 1000) $(".dagvak.nu")?.scrollIntoView({ block: "start" });
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S && !dlg.open && tab !== "instellingen") load(); });
+// Niet verversen terwijl er iets ingevuld wordt
+const ververs = () => { if (!document.hidden && S && !dlg.open && tab !== "instellingen") load(); };
+document.addEventListener("visibilitychange", ververs);
+let volgt = false;
 start();
 }

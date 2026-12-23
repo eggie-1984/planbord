@@ -61,6 +61,15 @@
     },
     login: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
     logout: () => sb.auth.signOut(),
+    // Roept f aan zodra er op een ander apparaat iets verandert (en na opnieuw verbinden)
+    async volg(f) {
+      let t; const straks = () => { clearTimeout(t); t = setTimeout(f, 150); };
+      const { data } = await sb.auth.getSession();
+      if (data.session) await sb.realtime.setAuth(data.session.access_token);
+      const k = sb.channel("planbord");
+      for (const table of ["pb_settings", "pb_pictos", "pb_items", "pb_done", "pb_moods", "pb_days", "aq_completions"]) k.on("postgres_changes", { event: "*", schema: "public", table }, straks);
+      k.subscribe(s => { if (s === "SUBSCRIBED") straks(); });
+    },
     async load(from, to) {
       const [st, pi, it, dn, mo, da, aq, ml] = (await Promise.all([
         sb.from("pb_settings").select("*").eq("id", 1).single(),
@@ -108,7 +117,7 @@
     const put = () => localStorage.setItem(K, JSON.stringify(D));
     const hit = (r, m) => Object.entries(m).every(([k, v]) => r[k] === v);
     return {
-      me: async () => ({ name: "Voorbeeld", beheer: true, mag: true }), login: async () => {}, logout: async () => { localStorage.removeItem(K); },
+      me: async () => ({ name: "Voorbeeld", beheer: true, mag: true }), login: async () => {}, volg: async () => {}, logout: async () => { localStorage.removeItem(K); },
       load: async () => { const c = structuredClone(D); return pack(c.settings, c.pictos, c.items, c.done, c.moods, c.days, [], c.log || []); },
       toggle: async (item_id, day, on) => { D.done = D.done.filter(x => !hit(x, { item_id, day })); if (on) D.done.push({ item_id, day, done_at: new Date().toISOString(), done_by: D.settings.kid_name }); put(); },
       mood: async (day, mood) => { D.moods = D.moods.filter(x => x.day !== day); if (mood) D.moods.push({ day, mood }); (D.log ||= []).push({ day, mood, set_at: new Date().toISOString(), set_by: D.settings.kid_name }); put(); },

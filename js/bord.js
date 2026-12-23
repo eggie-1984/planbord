@@ -21,20 +21,30 @@ function geluidKnop() {
 }
 
 // ---------- Laden en bewaren ----------
+let stand = 0, gemist = false;      // stand telt elke eigen verplaatsing, gemist = er kwam iets binnen terwijl we bezig waren
+const inhalen = () => { if (gemist && !busy && !g) load(); };
 async function load() {
-  if (busy) return;
+  if (busy || g) { gemist = true; return; }
+  gemist = false;
   const w = PB.week(day), t = PB.today(), from = w[0] < t ? w[0] : t, to = w[6] > t ? w[6] : t;
   await stuur();
+  const begin = stand;
   try {
     const n = await PB.db.load(from, to);
-    if (busy) return;                                   // ondertussen iets versleept: straks opnieuw
+    if (busy || g || begin !== stand) { gemist = true; setTimeout(inhalen); return; }   // ondertussen iets versleept: dit is een oude stand
     S = n; store.set("cache", { ...S, done: [...S.done] });
   } catch (e) {
     if (!S) { const c = store.get("cache"); if (c) S = { ...c, done: new Set(c.done) }; }
     if (!S) { $("#hoi").textContent = "Er is nu geen internet. Probeer het zo nog eens."; return; }
   }
   for (const q of wachtrij) pas(q);
+  const oud = new Map([...document.querySelectorAll(".mag")].map(b => [b.dataset.id + b.dataset.day, [b.getAttribute("aria-pressed"), b.getBoundingClientRect()]]));
   render();
+  // Door iemand anders verschoven: laat de magneet zien schuiven in plaats van verspringen
+  if (!rust()) for (const b of document.querySelectorAll(".mag")) {
+    const v = oud.get(b.dataset.id + b.dataset.day); if (!v || v[0] === b.getAttribute("aria-pressed")) continue;
+    const z = b.getBoundingClientRect(); b.animate([{ transform: `translate(${v[1].left - z.left}px,${v[1].top - z.top}px)` }, { transform: "none" }], { duration: 450, easing: "ease-in-out" });
+  }
 }
 const pas = q => { if (q.mood !== undefined) { if (q.mood) S.moods[q.day] = q.mood; else delete S.moods[q.day]; } else S.done[q.on ? "add" : "delete"](q.item + "|" + q.day); };
 // Zonder internet blijft de magneet gewoon hangen; het bewaren gebeurt zodra het weer kan.
@@ -47,7 +57,7 @@ const stuur = () => bezig = bezig || (async () => {
     wachtrij.shift(); store.set("wachtrij", wachtrij);
   }
 })().finally(() => { bezig = null; });
-function bewaar(q) { wachtrij.push(q); pas(q); if (!PB.DEMO) store.set("wachtrij", wachtrij); return stuur(); }
+function bewaar(q) { stand++; wachtrij.push(q); pas(q); if (!PB.DEMO) store.set("wachtrij", wachtrij); return stuur(); }
 
 // ---------- Tekenen ----------
 function magneet(it, d) {
@@ -133,7 +143,7 @@ async function schuif(b) {
     if (!open && d === t) await PBScene.play("feest", { title: "Alles klaar!", sub: PB.text(S, "alles") });
     maatjes.duim();
   } else PB.toast("Magneet teruggezet.");
-  await klaarmet; busy = false; render();
+  await klaarmet; busy = false; render(); inhalen();
   $(`.mag[data-id="${it.id}"][data-day="${d}"]`)?.focus({ preventScroll: true });
 }
 let g = null, sleepte = false;
@@ -147,7 +157,7 @@ addEventListener("pointermove", e => {
 });
 function laatLos(e, stop) {
   if (!g || e.pointerId !== g.id) return;
-  const { b, los } = g; g = null; if (!los) return;
+  const { b, los } = g; g = null; setTimeout(inhalen, 300); if (!los) return;
   busy = false; b.classList.remove("vast"); const rij = b.closest(".rij"), r = rij.getBoundingClientRect(), m = b.getBoundingClientRect(), rechts = m.left + m.width / 2 > r.left + r.width / 2;
   rij.classList.remove("sleep");
   if (!stop && rechts !== rij.classList.contains("klaar")) schuif(b);
@@ -186,7 +196,9 @@ async function start() {
   $("#app").hidden = !me; if (!me) { $("#hoi").textContent = "Hoi! Log even in."; return; }
   $("#naarBeheer").hidden = !me.beheer; if (PB.DEMO) $("#naarBeheer").href = "beheer.html?demo";
   await load();
+  if (!volgt) { volgt = true; PB.db.volg(load).catch(() => { volgt = false; }); }
 }
+let volgt = false;
 geluidKnop(); lucht("middag"); start();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load(); });
 addEventListener("online", () => S && load());
