@@ -117,3 +117,4 @@ button.mag:hover .schijf{transform:translateY(-3px) rotate(-3deg)}
 .gevoel:not(.heel) p{margin:0;font-size:15px}
 .gevoel:not(.heel) .noteer{margin:2px 0;padding:4px 12px;font-size:15px}
 .gevoel:not(.heel) .noteer .stift{font-size:19px}
+.bel{max-width:1240px;margin:0 auto 12px;padding:10px 16px;width:calc(100% - 24px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;background:#fff;border-radius:14px;font-weight:700}
