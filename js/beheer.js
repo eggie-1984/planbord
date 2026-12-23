@@ -50,7 +50,7 @@ function terugblik() {
   }
   return `<div class="kopregel"><h2>Afgelopen vier weken</h2></div>${r ? `<div style="overflow-x:auto"><table><thead><tr><th>Dag</th><th>Gevoel</th><th>Klaar</th><th>Afgevinkt om</th><th>Niet afgevinkt</th></tr></thead><tbody>${r}</tbody></table></div>` : '<p class="vlak">Nog niets om op terug te kijken.</p>'}`;
 }
-const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["vraag", "Vraag bij de stemmingsmagneten", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
+const TX = [["klaar", "Complimenten na een taak (één per regel, de app kiest er steeds een)", 5], ["alles", "Als alles van vandaag klaar is", 2], ["aquarium", "Als alles in de aquarium-app klaar is (ook te zien in de aquarium-app)", 2], ["vraag", "Vraag bij de stemmingsmagneten", 1], ["blij", "Antwoord bij Blij", 2], ["gaat", "Antwoord bij Gaat wel", 2], ["boos", "Antwoord bij Boos", 2]];
 function instellingen() {
   const s = S.settings;
   return `<div class="kopregel"><h2>Instellingen</h2></div><form id="setf"><div class="vlak"><div class="velden"><div><label for="i-n">Naam op het bord</label><input id="i-n" name="kid_name" maxlength="30" required value="${esc(s.kid_name)}"></div>${PB.PARTS.map(p => `<div><label for="i-${p.id}">${p.n} begint om</label><input id="i-${p.id}" name="${p.id}" type="time" required value="${PB.hm(s[p.id])}"></div>`).join("")}</div></div>
@@ -60,7 +60,7 @@ function instellingen() {
 
 // ---------- Venster: iets op het bord ----------
 const AQ = { vissen: "zie:vis", garnalen: "zie:garnalen", kijken: "zie:kijken" };   // animatie -> eerste keus bij een nieuwe magneet
-const AQK = [["", "Niet gekoppeld"], ["zie:alles", "Als alles van die dag gedaan is"], ["zie:vis", "Als de vissen gevoerd zijn"], ["zie:kijken", "Als er gekeken en geteld is"], ["zie:garnalen", "Als de garnalen gevoerd zijn"]];
+const AQK = [["", "Niet gekoppeld"], ["zelf:alles", "Alles gedaan: naar het bord, zelf schuiven"], ["zie:alles", "Alles gedaan: magneet schuift vanzelf"], ["zie:vis", "Vissen gevoerd: magneet schuift vanzelf"], ["zie:kijken", "Gekeken en geteld: magneet schuift vanzelf"], ["zie:garnalen", "Garnalen gevoerd: magneet schuift vanzelf"]];
 function itemForm(i, d) {
   const nieuw = !i.id, elke = !!i.days;
   frm.innerHTML = `<h2>${nieuw ? "Toevoegen" : "Aanpassen"}</h2>${!nieuw && tijd(i, d) ? `<p class="af"><b>✓ Afgevinkt om ${tijd(i, d)}</b>${wie(i, d)}</p>` : ""}
@@ -70,7 +70,7 @@ function itemForm(i, d) {
   <div class="blok"><label for="f-rep">Wanneer</label><select id="f-rep" name="rep"><option value="een">Eén keer</option><option value="elke" ${elke ? "selected" : ""}>Elke week</option></select></div>
   <div class="blok" data-een><label for="f-day">Datum</label><input id="f-day" name="day" type="date" value="${i.day || d}"></div>
   <div class="blok" data-elke><div class="wd">${WD.map(n => `<label><input type="checkbox" name="wd" value="${n}" ${(i.days || [PB.dow(d)]).includes(n) ? "checked" : ""}>${kort(n)}</label>`).join("")}</div><div class="velden" style="margin-top:12px"><div><label for="f-from">Vanaf</label><input id="f-from" name="from" type="date" value="${elke ? i.from_day : d}"></div><div><label for="f-tot">Tot en met (mag leeg)</label><input id="f-tot" name="until" type="date" value="${i.until_day || ""}"></div></div></div>
-  <div class="blok"><label class="vink"><input type="checkbox" name="tick" ${i.tick ? "checked" : ""}>${esc(S.settings.kid_name)} kan dit afvinken</label><div data-aq><label for="f-aq">Vanzelf klaar door de aquarium-app</label><select id="f-aq" name="aq">${AQK.map(([k, n]) => `<option value="${k}" ${k === (i.aq_task || "") ? "selected" : ""}>${n}</option>`).join("")}</select><p class="uit">Het bord kijkt alleen mee. Afvinken op het bord verandert niets in de aquarium-app.</p></div></div>
+  <div class="blok"><label class="vink"><input type="checkbox" name="tick" ${i.tick ? "checked" : ""}>${esc(S.settings.kid_name)} kan dit afvinken</label><div data-aq><label for="f-aq">Wat doet de aquarium-app met deze magneet?</label><select id="f-aq" name="aq">${AQK.map(([k, n]) => `<option value="${k}" ${k === (i.aq_task || "") ? "selected" : ""}>${n}</option>`).join("")}</select><p class="uit">Het bord kijkt alleen mee. Afvinken op het bord verandert niets in de aquarium-app.</p></div></div>
   <p class="err" role="alert"></p>
   <div class="knoppen"><button class="btn" value="ok">Bewaren</button><button class="btn licht" value="nee" type="button" data-sluit>Annuleren</button>${nieuw ? "" : elke ? `<button class="btn weg" type="button" data-weg="dag">Alleen ${PB.DAYS[PB.dow(d)]} ${PB.nice(d)} weghalen</button><button class="btn weg" type="button" data-weg="stop">Stoppen vanaf deze dag</button>` : `<button class="btn weg" type="button" data-weg="los">Weghalen</button>`}</div>`;
   const toon = () => {

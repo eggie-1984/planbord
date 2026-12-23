@@ -70,6 +70,8 @@ function volgende() {
   const t = PB.today(), nu = PB.PARTS.findIndex(p => p.id === PB.nowPart(S));
   const open = PB.itemsOn(S, t).filter(i => i.tick && !PB.isDone(S, i, t));
   const idx = i => PB.PARTS.findIndex(p => p.id === i.part);
+  const eerst = open.filter(i => S.roep?.[i.id + "|" + t]);      // aquarium klaar: deze magneet is nu aan de beurt
+  if (eerst.length) return [...eerst, ...open.filter(i => !eerst.includes(i))];
   return [...open.filter(i => idx(i) === nu), ...open.filter(i => idx(i) > nu), ...open.filter(i => idx(i) < nu)];
 }
 function kop(d) {
@@ -103,12 +105,13 @@ function render() {
 }
 function zeg() {
   const t = PB.today(), v = volgende(), alles = PB.itemsOn(S, t).filter(i => i.tick);
-  $("#hoi").textContent = `Hoi ${S.settings.kid_name}! Het is ${PB.DAYS[PB.dow(t)]}${PB.nowPart(S)}.`;
+  const roept = v[0] && S.roep?.[v[0].id + "|" + t];
+  $("#hoi").textContent = roept ? PB.text(S, "aquarium") : `Hoi ${S.settings.kid_name}! Het is ${PB.DAYS[PB.dow(t)]}${PB.nowPart(S)}.`;
   const nm = ["jongen", "robot"].map(k => (S.settings.texts || {})[k] || "");
   $("#namen").hidden = !nm.some(Boolean); $("#namen").innerHTML = nm.map(n => n ? `<b>${PB.esc(n)}</b>` : "<span></span>").join("");
   PBScene.vooruit(alles.map(i => PB.picto(S, i)?.scene));
   const idx = id => PB.PARTS.findIndex(p => p.id === id), nu = idx(PB.nowPart(S));
-  const stuk = (it, i) => { const p = PB.picto(S, it), k = idx(it.part); return `<button data-ga="${it.id}">${k < nu ? "Nog open:" : k > nu || i ? "Straks:" : "Nu:"} ${p ? PBPic.inner(p) : ""}<b>${PB.esc(PB.label(S, it))}</b></button>`; };
+  const stuk = (it, i) => { const p = PB.picto(S, it), k = idx(it.part); return `<button data-ga="${it.id}">${roept && !i ? "Nu:" : k < nu ? "Nog open:" : k > nu || i ? "Straks:" : "Nu:"} ${p ? PBPic.inner(p) : ""}<b>${PB.esc(PB.label(S, it))}</b></button>`; };
   $("#nu").innerHTML = v.length ? v.slice(0, 2).map(stuk).join("") : `<span>${alles.length ? PB.esc(PB.text(S, "alles")) : "Vandaag hoef je niks af te vinken."}</span>`;
 }
 function lucht(deel) {
@@ -179,12 +182,12 @@ kast.addEventListener("click", e => {
   }
 });
 // Tik op "Nu" in de tekstwolk: ga naar die magneet
-$("#nu").onclick = e => {
-  const b = e.target.closest("[data-ga]"); if (!b) return;
+const wijsAan = id => {
   day = PB.today(); if (view !== "dag") { view = "dag"; render(); }
-  const m = $(`.mag[data-id="${b.dataset.ga}"]`); if (!m) return;
+  const m = $(`.mag[data-id="${id}"]`); if (!m) return;
   m.scrollIntoView({ block: "center", behavior: rust() ? "auto" : "smooth" }); m.focus({ preventScroll: true });
 };
+$("#nu").onclick = e => { const b = e.target.closest("[data-ga]"); if (b) wijsAan(b.dataset.ga); };
 $("#kDag").onclick = () => { day = PB.today(); view = "dag"; render(); };
 $("#kWeek").onclick = () => { view = "week"; render(); };
 $("#geluid").onclick = () => { geluid = !geluid; store.set("geluid", geluid); geluidKnop(); toon(...KLIK); };
@@ -200,6 +203,10 @@ async function start() {
   $("#app").hidden = !me; if (!me) { $("#hoi").textContent = "Hoi! Log even in."; return; }
   $("#naarBeheer").hidden = !me.beheer; if (PB.DEMO) $("#naarBeheer").href = "beheer.html?demo";
   await load();
+  if (S && new URLSearchParams(location.search).has("aquarium")) {      // komt net uit de aquarium-app: meteen naar zijn magneet
+    history.replaceState(null, "", location.pathname);
+    const v = volgende()[0]; if (v && S.roep?.[v.id + "|" + PB.today()]) wijsAan(v.id);
+  }
   if (!volgt) { volgt = true; PB.db.volg(load).catch(() => { volgt = false; }); }
 }
 let volgt = false;

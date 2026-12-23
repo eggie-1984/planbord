@@ -18,6 +18,7 @@
   const PARTS = [{ id: "ochtend", n: "Ochtend" }, { id: "middag", n: "Middag" }, { id: "avond", n: "Avond" }];
 
   const TEXTS = {
+    aquarium: "Alles in het aquarium is klaar! Schuif nu je magneet naar klaar.",
     klaar: "Goed gedaan, {naam}!\nTop, {naam}!\nLekker bezig, {naam}!\nDat heb je mooi gedaan, {naam}!",
     alles: "Alles van vandaag is klaar. Wat goed, {naam}!",
     vraag: "Hoe voel je je vandaag?",
@@ -105,13 +106,15 @@
     const set = new Set(), info = {};   // info: wanneer en door wie afgevinkt (bij twee keer telt de eerste)
     const klaar = (k, at, by) => { set.add(k); if (at && (!info[k] || at < info[k].at)) info[k] = { at, by }; };
     for (const d of done) klaar(d.item_id + "|" + d.day, d.done_at, d.done_by);
-// "zie:<taak>" of "zie:alles": het bord kijkt alleen mee met de aquarium-app en vinkt daar nooit iets af
-    const auto = {};
+    // Het bord kijkt alleen mee met de aquarium-app en vinkt daar nooit iets af.
+    // "zie:<taak>" of "zie:alles" = de magneet gaat vanzelf naar klaar; "zelf:alles" = hij wordt aangewezen en Jayden schuift zelf
+    const auto = {}, roep = {};
     for (const i of items) if (i.aq_task) for (const d of new Set(aq.map(c => c.done_on))) {
-      const c = aqKlaar(i.aq_task.replace("zie:", ""), d, aq, taken);
-      if (c) { klaar(i.id + "|" + d, c.done_at, c.done_by_name); auto[i.id + "|" + d] = 1; }
+      const c = aqKlaar(i.aq_task.replace(/^(zie|zelf):/, ""), d, aq, taken);
+      if (c && i.aq_task.startsWith("zelf:")) roep[i.id + "|" + d] = 1;
+      else if (c) { klaar(i.id + "|" + d, c.done_at, c.done_by_name); auto[i.id + "|" + d] = 1; }
     }
-    return { settings, pictos, items, done: set, info, auto, log, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
+    return { settings, pictos, items, done: set, info, auto, roep, log, moods: Object.fromEntries(moods.map(m => [m.day, m.mood])), titles: Object.fromEntries(days.map(d => [d.day, d.title])) };
   }
 
   // ---------- Gegevens: voorbeeld ----------
