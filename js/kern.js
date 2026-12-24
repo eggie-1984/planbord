@@ -31,6 +31,9 @@
     terugzet: "Wil je deze magneet terugzetten?",
     meelezen: "Wie jou helpt, kan dit ook lezen.",
     herinner: "Hoi {naam}! Er staat nog iets op je planbord.",      // zelfde standaardtekst als in pb_send_reminder
+    gevoelmeld: "Hoi {naam}! Vul je nog in hoe je je voelt?",      // ook in pb_send_reminder
+    vertel: "Hoi {naam}! Dit moet je nog doen.",
+    vertelklaar: "Hoi {naam}! Tot nu toe is alles klaar. Goed zo!",
     belknop: "Zal ik je helpen onthouden wat je nog moet doen?",
     belgeluid: "Wil je mijn stem als meldingsgeluid?",
     blij: "Fijn dat het goed gaat!",
@@ -159,7 +162,7 @@
       const items = [it("aankleden", "ochtend", { days: all }), it("tanden", "ochtend", { days: all, sort: 1 }), it("vissen", "middag", { days: all }), it("huiswerk", "middag", { days: [2, 4], at: "15:30" }),
         it("scouting", "avond", { days: [2], at: "19:00" }), it("douchen", "avond", { days: [1, 3, 4, 6] }), it("bezoek", "middag", { day: addDays(m, 2), tick: false, note: "Oma komt" }), it(null, "middag", { day: addDays(m, 4), tick: false, note: "taart bakken" }), it("tas", "avond", { days: [1, 4] })];
       const done = []; for (const i of items) for (const d of week(m)) if (i.tick && d < today() && occurs(i, d)) done.push({ item_id: i.id, day: d });
-      return { settings: { kid_name: "kanjer", ochtend: "06:00", middag: "12:00", avond: "17:30", remind_on: true, remind_at: "18:34", texts: {} }, pictos: names.map(([name, art, scene], i) => ({ id: art, name, art, emoji: null, image: null, scene: scene || art, sort: i, active: true })), items, done, moods: [], days: [{ day: addDays(m, 5), title: "Feestdag" }] };
+      return { settings: { kid_name: "kanjer", ochtend: "06:00", middag: "12:00", avond: "17:30", remind_on: true, remind_mood: true, speak_on: true, remind_at: "18:34", texts: {} }, pictos: names.map(([name, art, scene], i) => ({ id: art, name, art, emoji: null, image: null, scene: scene || art, sort: i, active: true })), items, done, moods: [], days: [{ day: addDays(m, 5), title: "Feestdag" }] };
     }
     let D; try { D = JSON.parse(localStorage.getItem(K)); } catch (e) {}
     D = D || fresh();

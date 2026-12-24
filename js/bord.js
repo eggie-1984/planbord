@@ -294,11 +294,34 @@ const geluidVenster = () => {
 $("#geluid").onpointerdown = e => { lang = false; clearTimeout(houd); if (S && e.button === 0) houd = setTimeout(geluidVenster, 600); };
 $("#geluid").onpointerup = $("#geluid").onpointerleave = $("#geluid").onpointercancel = () => clearTimeout(houd);
 $("#geluid").oncontextmenu = e => { e.preventDefault(); if (S) geluidVenster(); };
-$("#geluid").onclick = () => { if (lang) { lang = false; return; } geluid = !geluid; store.set("geluid", geluid); geluidKnop(); toon(...KLIK); };
+$("#geluid").onclick = () => { if (lang) { lang = false; return; } geluid = !geluid; store.set("geluid", geluid); geluidKnop(); if (!geluid) window.speechSynthesis?.cancel(); toon(...KLIK); };
+// De robot vertelt welke magneten nog op ✗ staan, van de ochtend tot en met het dagdeel van nu
+function watNog() {
+  const t = PB.today(), d = new Date(), vroeg = d.toTimeString().slice(0, 5) < PB.hm(S.settings.ochtend || "06:00");      // voor de ochtend begint: alleen de ochtend
+  const nu = vroeg ? 0 : PB.PARTS.findIndex(p => p.id === PB.nowPart(S));
+  const open = PB.itemsOn(S, t).filter(i => i.tick && !PB.isDone(S, i, t));
+  const rijtje = n => n.length > 1 ? n.slice(0, -1).join(", ") + " en " + n.at(-1) : n[0];
+  const delen = PB.PARTS.slice(0, nu + 1).map(p => [p, open.filter(i => i.part === p.id)]).filter(([, l]) => l.length).map(([p, l]) => `Van de ${p.id}: ${rijtje(l.map(i => PB.label(S, i)))}.`);
+  return delen.length ? PB.text(S, "vertel") + " " + delen.join(" ") : PB.text(S, open.length ? "vertelklaar" : "alles");
+}
+let wilZeggen = false, wegSinds = 0;
+function spreek() {
+  const u = new SpeechSynthesisUtterance(watNog()); u.lang = "nl-NL"; u.rate = .92; u.pitch = 1.3;
+  u.onstart = () => { wilZeggen = false; maatjes.zwaai(); };
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+// Bij het openen vanzelf. Mag de browser nog geen geluid maken, dan bij de eerste tik.
+function vertel() {
+  if (!S || !geluid || S.settings.speak_on === false || !window.speechSynthesis || document.hidden) return;
+  wilZeggen = true; spreek();
+}
+document.addEventListener("click", e => {
+  if (!wilZeggen || speechSynthesis.speaking) return;
+  wilZeggen = false; if (geluid && !e.target.closest("#lees,#geluid")) spreek();
+}, true);
 $("#lees").onclick = () => {
   if (!S || !window.speechSynthesis) return PB.toast("Voorlezen werkt niet op dit apparaat.");
-  const u = new SpeechSynthesisUtterance($("#hoi").textContent + " " + [...$("#nu").children].map(x => x.textContent).join(". ")); u.lang = "nl-NL"; u.rate = .92;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  spreek();
 };
 
 // ---------- Starten ----------
@@ -310,7 +333,7 @@ async function start() {
   if (S && new URLSearchParams(location.search).has("aquarium")) {      // komt net uit de aquarium-app: meteen naar zijn magneet
     history.replaceState(null, "", location.pathname);
     const v = volgende()[0]; if (v && S.roep?.[v.id + "|" + PB.today()]) wijsAan(v.id);
-  }
+  } else vertel();
   if (!me.beheer || PB.DEMO) bel();
   if (!volgt) { volgt = true; PB.db.volg(load).catch(() => { volgt = false; }); }
 }
@@ -343,7 +366,12 @@ $("#bel").onclick = async e => {
   b.disabled = false;
 };
 geluidKnop(); lucht("middag"); start();
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load(); });
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) { wegSinds = Date.now(); window.speechSynthesis?.cancel(); return; }
+  if (!S) return;
+  const lang = Date.now() - wegSinds > 5 * 60000;      // even wisselen van app is niet opnieuw openen
+  await load(); if (lang) vertel();
+});
 addEventListener("online", () => S && load());
 setInterval(() => {
   if (document.hidden || !S || busy || g) return;
