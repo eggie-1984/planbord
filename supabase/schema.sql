@@ -371,3 +371,39 @@ revoke execute on function pb_save_sub(jsonb), pb_push_count(), pb_remind_test()
 grant execute on function pb_save_sub(jsonb), pb_push_count(), pb_remind_test() to authenticated;
 -- Elke minuut kijken of het tijd is (werkt met pg_cron en pg_net; versturen doet de Edge Function pb-reminders)
 select cron.schedule('pb-herinnering', '* * * * *', 'select public.pb_send_reminder(false)');
+
+-- Robot vertelt bij het openen wat er nog moet, en de herinnering kijkt ook naar het gevoel
+alter table pb_settings add column if not exists speak_on boolean not null default true;
+alter table pb_settings add column if not exists remind_mood boolean not null default true;
+
+-- Welk gevoel van vandaag is nog leeg? Alleen wat hij nu al kan kiezen; iets opschrijven telt ook
+create or replace function pb_open_moods() returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(x.n order by x.nr), '{}')
+  from pb_settings s, lateral (values (1, 'ochtend', 'ochtend', s.ochtend), (2, 'middag', 'middag', s.middag), (3, 'avond', 'avond', s.avond), (4, 'dag', 'hele dag', time '00:00')) x(nr, part, n, vanaf)
+  where s.id = 1 and (now() at time zone 'Europe/Amsterdam')::time >= x.vanaf
+    and not exists (select 1 from pb_moods m where m.day = aq_today() and m.part = x.part)
+    and not exists (select 1 from pb_notes o where o.day = aq_today() and o.part = x.part)
+$$;
+create or replace function pb_send_reminder(p_test boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare s pb_settings; nu time := (now() at time zone 'Europe/Amsterdam')::time; over text[] := '{}'; leeg text[] := '{}'; tekst text; nr uuid;
+begin
+  select * into s from pb_settings where id = 1;
+  if not p_test and (not (s.remind_on or s.remind_mood) or nu < s.remind_at or nu - s.remind_at > interval '10 minutes') then return; end if;
+  if s.remind_on then over := pb_open_today(); end if;
+  if s.remind_mood then leeg := pb_open_moods(); end if;
+  tekst := nullif(concat_ws(E'\n',
+    case when cardinality(over) > 0 then case when cardinality(leeg) > 0 then 'Nog doen: ' else '' end || array_to_string(over, ', ') end,
+    case when cardinality(leeg) > 0 then 'Gevoel invullen: ' || array_to_string(leeg, ', ') end), '');
+  insert into pb_reminders (day, at, test, title, body) values (aq_today(), s.remind_at, p_test,
+    replace(case when cardinality(over) = 0 and cardinality(leeg) > 0
+      then coalesce(nullif(s.texts->>'gevoelmeld', ''), 'Hoi {naam}! Vul je nog in hoe je je voelt?')
+      else coalesce(nullif(s.texts->>'herinner', ''), 'Hoi {naam}! Er staat nog iets op je planbord.') end, '{naam}', s.kid_name),
+    coalesce(tekst, case when p_test then 'Dit is een test. De meldingen werken.' end))
+  on conflict (day, at) where not test do nothing returning id into nr;
+  if nr is null or (tekst is null and not p_test) then return; end if;
+  perform net.http_post(url := 'https://gxwdpdsjfrkmhkezknfm.supabase.co/functions/v1/pb-reminders',
+    headers := '{"Content-Type":"application/json"}'::jsonb, body := jsonb_build_object('id', nr));
+end $$;
+revoke execute on function pb_open_moods(), pb_send_reminder(boolean) from public, anon, authenticated;
